@@ -91,6 +91,16 @@ describe('visualizer modes', () => {
         }
     });
 
+    it('gives every mode a render function', () => {
+        // `VisualizerRenderer` calls `entry.render(props)` unconditionally, and a missing one throws
+        // "render is not a function" inside the stage's error boundary, so the mode shows the
+        // "scene failed" screen instead of rendering - the mode looks broken without any list
+        // disagreement to catch. The sonnet entry shipped like that (its `render` line was lost).
+        for (const entry of VISUALIZER_REGISTRY) {
+            expect(typeof entry.render, `${entry.mode} entry has no render function`).toBe('function');
+        }
+    });
+
     it('sorts the registry by `order`, which the picker deliberately does not follow', () => {
         // `order` is upstream's own cross-mode ordering (it drives the playground's list, and the
         // two ported modes keep their upstream slots: tempera 20, lumiere 25). The user-facing

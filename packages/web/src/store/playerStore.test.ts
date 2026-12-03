@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Playlist, Song } from '@echora/core';
-import { classifyYouTubeFailure, isYouTubeAuthFailure, usePlayerStore } from './playerStore';
+import { finishSpotifyLogin } from '../integrations/spotifyAuth';
+import { useSpotifyCredentialStore } from './spotifyCredentialStore';
+import { classifyYouTubeFailure, isYouTubeAuthFailure, resolveInitialActiveSource, usePlayerStore } from './playerStore';
+
+vi.mock('../integrations/spotifyAuth', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../integrations/spotifyAuth')>();
+  return {
+    ...actual,
+    finishSpotifyLogin: vi.fn(),
+  };
+});
 
 const musicTrack: Song = {
   id: 'by4SYYWlhEs',
@@ -298,5 +308,94 @@ describe('loadYouTubePlaylist failure contract', () => {
 
       expect(result).toEqual({ ok: false, reason: 'not_connected' });
     });
+  });
+});
+
+describe('Spotify session restore (connected-first)', () => {
+  const spotifySession = {
+    accessToken: 'access-token',
+    refreshToken: 'refresh-token',
+    expiresAt: Date.now() + 3_600_000,
+    clientId: 'testclientid0123456789abcdefgh',
+  };
+
+  beforeEach(() => {
+    vi.mocked(finishSpotifyLogin).mockResolvedValue(spotifySession);
+    usePlayerStore.setState({
+      activeSource: 'local',
+      spotifyToken: null,
+      spotifyConnected: false,
+      spotifyError: null,
+      spotifyProvider: {
+        setAccessToken: vi.fn(),
+        getUserPlaylists: vi.fn().mockResolvedValue([]),
+        getCurrentlyPlaying: vi.fn().mockResolvedValue({ song: null, isPlaying: false }),
+      } as any,
+      userPlaylists: [],
+      selectedPlaylistId: null,
+      loadedPlaylistId: null,
+      playlist: [],
+      currentSong: null,
+    });
+  });
+
+  it('lands on the Spotify source after the session restores', async () => {
+    await usePlayerStore.getState().restoreSpotifySession();
+
+    const state = usePlayerStore.getState();
+    expect(state.spotifyConnected).toBe(true);
+    expect(state.spotifyToken).toBe(spotifySession.accessToken);
+    expect(state.activeSource).toBe('spotify');
+  });
+
+  it('keeps the demo source when no session is stored', async () => {
+    vi.mocked(finishSpotifyLogin).mockResolvedValue(null);
+    await usePlayerStore.getState().restoreSpotifySession();
+
+    expect(usePlayerStore.getState().spotifyConnected).toBe(false);
+    expect(usePlayerStore.getState().activeSource).toBe('local');
+  });
+});
+
+describe('resolveInitialActiveSource (connected-first default)', () => {
+  const read = (stored: unknown) => {
+    const localStorage = {
+      getItem: vi.fn((key: string) => {
+        if (key === 'echora.spotify.session' && stored) return JSON.stringify(stored);
+        return null;
+      }),
+      setItem: vi.fn(),
+    };
+    vi.stubGlobal('window', { localStorage, dispatchEvent: vi.fn() });
+    // The credential store reads its Client ID once at module load (before any window stub), so the
+    // test states it explicitly the way the app itself would have it in a browser.
+    useSpotifyCredentialStore.getState().setClientId('testclientid0123456789abcdefgh');
+    return resolveInitialActiveSource();
+  };
+
+  it('defaults to Spotify when a stored session exists', () => {
+    expect(
+      read({
+        accessToken: 'a',
+        refreshToken: 'r',
+        expiresAt: Date.now() + 3_600_000,
+        clientId: 'testclientid0123456789abcdefgh',
+      }),
+    ).toBe('spotify');
+  });
+
+  it('falls back to the local demo source without a stored session', () => {
+    expect(read(null)).toBe('local');
+  });
+
+  it('falls back to the local demo source when the session belongs to another app', () => {
+    expect(
+      read({
+        accessToken: 'a',
+        refreshToken: 'r',
+        expiresAt: Date.now() + 3_600_000,
+        clientId: 'anotherappclientid0123456789abcdefgh',
+      }),
+    ).toBe('local');
   });
 });

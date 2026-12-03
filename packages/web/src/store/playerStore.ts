@@ -17,6 +17,7 @@ import {
   beginSpotifyLogin,
   clearSpotifySession,
   finishSpotifyLogin,
+  getStoredSpotifySession,
   refreshSpotifySession,
   type SpotifySession,
 } from '../integrations/spotifyAuth';
@@ -336,6 +337,19 @@ const fetchWordByWordLyrics = async (song: Song) => {
   return null;
 };
 
+/**
+ * Connected music is the default experience and the local demo catalogue is the fallback. A stored
+ * Spotify session survives a reload (it lives in localStorage), so a returning listener lands on
+ * their music instead of the showcase. YouTube tokens live in memory only, so they cannot seed it.
+ */
+export const resolveInitialActiveSource = (): 'spotify' | 'local' => {
+  try {
+    return getStoredSpotifySession() ? 'spotify' : 'local';
+  } catch {
+    return 'local';
+  }
+};
+
 export const usePlayerStore = create<PlayerState>((set, get) => ({
   currentSong: null,
   currentLyrics: null,
@@ -381,7 +395,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   isSyncingLibrary: false,
   libraryError: null,
   lastLibrarySyncAt: null,
-  activeSource: 'local',
+  activeSource: resolveInitialActiveSource(),
   localError: null,
   localCommand: IDLE_MEDIA_COMMAND,
   youtubeCommand: IDLE_MEDIA_COMMAND,
@@ -713,7 +727,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       if (session && session.expiresAt <= Date.now()) session = await refreshSpotifySession(session);
       const { spotifyProvider } = get();
       spotifyProvider.setAccessToken(session?.accessToken || null);
-      set({ spotifyToken: session?.accessToken || null, spotifyConnected: Boolean(session), spotifyError: null });
+      set({
+        spotifyToken: session?.accessToken || null,
+        spotifyConnected: Boolean(session),
+        spotifyError: null,
+        // Land on the connected music: the listener just signed in, so the app opens on their
+        // library rather than the demo catalogue.
+        ...(session ? { activeSource: 'spotify' as const } : {}),
+      });
       if (session) {
         await get().loadSourcePlaylists();
         await get().syncSpotifyPlayback();

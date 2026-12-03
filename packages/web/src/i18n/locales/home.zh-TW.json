@@ -101,7 +101,7 @@
     "openMyLibrary": "開啟我的音樂庫",
     "syncMyLibrary": "同步我的音樂庫",
     "tryStageFirst": "先體驗 Echora 舞台",
-    "consoleYtConnect": "先用展示曲目體驗動態歌詞、視覺舞台與播放控制；喜歡後再連接 YouTube Music 讀取私人歌單。",
+    "consoleYtConnect": "連接你的 YouTube Music 讀取私人歌單；還想先逛逛，也可以直接用示範曲目體驗舞台。",
     "playDemoNow": "立即播放展示曲目",
     "playMyMusic": "播放自己的音樂",
     "spotifyDisabled": "Spotify 尚未啟用",
@@ -211,6 +211,17 @@
     "spotifyLinkNotConnected": "請先連接 Spotify。",
     "spotifyLinkUnavailable": "讀不到「{name}」的曲目。Spotify 只提供自己的或共同編輯歌單的內容。",
     "spotifyLinkOpened": "已載入「{name}」，共 {count} 首。",
-    "spotifyLinkFailed": "開啟歌單失敗。"
+    "spotifyLinkFailed": "開啟歌單失敗。",
+    "connectMusic": "連接你的音樂",
+    "spotifyClientIdLabel": "Spotify Client ID",
+    "spotifyClientIdPlaceholder": "貼上 32 位英數字 Client ID",
+    "spotifyClientIdHint": "到 Spotify Developer Dashboard 建立一個 app，只需 Client ID（不需要 Secret），貼上即可登入。",
+    "spotifyClientIdInvalid": "Client ID 格式不正確，請從後台複製完整字串。",
+    "spotifyClientIdSaved": "已儲存，可以直接連線。",
+    "spotifyDashboardLink": "前往 Spotify Developer Dashboard",
+    "spotifySaveAndConnect": "儲存並連線 Spotify",
+    "copied": "已複製",
+    "copy": "複製",
+    "connectedReady": "已就緒，可以直接打開你的音樂庫。"
   }
 }

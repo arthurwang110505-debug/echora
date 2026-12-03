@@ -6,6 +6,7 @@ import { usePlayer } from '../contexts/PlayerContext';
 import YouTubeFailureMessage from '../components/YouTubeFailureMessage';
 import { type Song } from '@echora/core';
 import { useSpotifyCredentialStore } from '../store/spotifyCredentialStore';
+import { spotifyRedirectUri } from '../integrations/spotifyAuth';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { LOCAL_DEMO_SONGS } from '../store/localDemoSongs';
 import { consumeLandingHandoff } from '../utils/landingHandoff';
@@ -54,9 +55,9 @@ const FEATURED_SONGS: Song[] = [
   ...LOCAL_DEMO_SONGS,
 ];
 
+// Connected music comes first; the local demo catalogue is the fallback and is listed last.
 const sources = [
   { id: 'ytmusic' as const, labelKey: 'appHome.ytSource', dot: 'bg-[#ff3d57]' },
-  { id: 'local' as const, labelKey: 'appHome.localSource', dot: 'bg-amber-300' },
 ];
 
 export default function AppHome() {
@@ -88,6 +89,34 @@ export default function AppHome() {
   // Subscribe rather than read once: pasting a Client ID on the Settings page must reveal the
   // Spotify source without a reload.
   const spotifyAvailable = useSpotifyCredentialStore((state) => Boolean(state.clientId));
+
+  // Inline Spotify Client ID, so the whole connection stays in this one dialog: the listener never
+  // has to walk to Settings, paste the ID, come back, and start the OAuth flow from scratch.
+  const [spotifyDraft, setSpotifyDraft] = useState('');
+  const [spotifyDraftNotice, setSpotifyDraftNotice] = useState<'' | 'saved' | 'invalid'>('');
+  const [spotifyRedirectCopied, setSpotifyRedirectCopied] = useState(false);
+
+  const saveSpotifyClientId = () => {
+    const result = useSpotifyCredentialStore.getState().setClientId(spotifyDraft.trim());
+    if (!result.ok) {
+      setSpotifyDraftNotice('invalid');
+      return;
+    }
+    setSpotifyDraft('');
+    setSpotifyDraftNotice('saved');
+    // A new Client ID is a different Spotify app: any previous session belongs to the old app.
+    if (spotifyConnected) disconnectSpotify();
+  };
+
+  const copySpotifyRedirect = async () => {
+    try {
+      await navigator.clipboard.writeText(spotifyRedirectUri);
+      setSpotifyRedirectCopied(true);
+      window.setTimeout(() => setSpotifyRedirectCopied(false), 2000);
+    } catch {
+      setSpotifyRedirectCopied(false);
+    }
+  };
 
   useDialogFocus(showConnectModal, connectModalRef, closeConnectModal);
 
@@ -232,6 +261,20 @@ export default function AppHome() {
     return () => window.clearTimeout(timer);
   }, [connectionNotice]);
 
+  // Spotify's OAuth return reloads the page, so there is no in-page event to wait for: the observable
+  // edge is the session arriving. Reopening the same dialog shows the connected state and hands the
+  // listener straight to their music, instead of dropping them back on the demo catalogue.
+  const wasSpotifyConnected = useRef(false);
+  useEffect(() => {
+    if (spotifyConnected && !wasSpotifyConnected.current) {
+      setShowConnectModal(true);
+      setSpotifyDraftNotice('');
+      // The connect flow ends on the listener's own music, not on the local demo source.
+      if (activeSource === 'local') setActiveSource('spotify');
+    }
+    wasSpotifyConnected.current = spotifyConnected;
+  }, [spotifyConnected, activeSource, setActiveSource]);
+
   const handleInstall = async () => {
     if (!deferredPrompt) return;
     await deferredPrompt.prompt();
@@ -270,30 +313,18 @@ export default function AppHome() {
   const consoleCopy = activeSource === 'ytmusic'
     ? youtubeConnected
       ? { eyebrow: t('appHome.yourYtMusic'), description: selectedPlaylist ? t('appHome.consoleYtPlaying', { name: selectedPlaylist.name }) : t('appHome.consoleYtSyncing'), primary: currentSong ? t('appHome.backToStage') : t('appHome.openMyLibrary'), secondary: t('appHome.syncMyLibrary') }
-      : { eyebrow: t('appHome.tryStageFirst'), description: t('appHome.consoleYtConnect'), primary: t('appHome.playDemoNow'), secondary: t('appHome.navConnect') }
+      : { eyebrow: t('appHome.tryStageFirst'), description: t('appHome.consoleYtConnect'), primary: t('appHome.connectMusic'), secondary: t('appHome.playDemoNow') }
     : activeSource === 'spotify'
-      ? { eyebrow: t('appHome.spotifyDisabled'), description: t('appHome.consoleSpotifyDisabled'), primary: t('appHome.tryShowcaseStage'), secondary: t('appHome.viewConnectGuide') }
+      ? { eyebrow: t('appHome.spotifyDisabled'), description: t('appHome.consoleSpotifyDisabled'), primary: t('appHome.connectMusic'), secondary: t('appHome.tryShowcaseStage') }
       : lastLocalDemoSong
         ? { eyebrow: t('appHome.localShowcase'), description: t('appHome.consoleLocalContinue', { title: lastLocalDemoSong.title }), primary: t('appHome.continueLast'), secondary: t('appHome.playMyMusic') }
-        : { eyebrow: t('appHome.localShowcase'), description: t('appHome.consoleLocalDefault'), primary: t('appHome.playDemoNow'), secondary: t('appHome.playMyMusic') };
+        : { eyebrow: t('appHome.localShowcase'), description: t('appHome.consoleLocalDefault'), primary: t('appHome.playDemoNow'), secondary: t('appHome.connectMusic') };
 
   const handleHeroPrimary = () => {
     if (currentSong) { navigate('/player'); return; }
     if (activeSource === 'ytmusic' && youtubeConnected) { navigate('/library'); return; }
-    if (activeSource === 'ytmusic') {
-      if (youtubeConnected) {
-        navigate('/library');
-        return;
-      }
-      const demoPlaylist = FEATURED_SONGS.filter(song => song.source === 'ytmusic');
-      const demoSong = demoPlaylist[0];
-      if (demoSong) {
-        setPlaylist(demoPlaylist);
-        play(demoSong, demoPlaylist);
-        navigate('/player?demo=1', { state: { demo: true } });
-        return;
-      }
-    }
+    // Connected music is the primary path: without a connection, the primary action opens the
+    // unified connection dialog, and the demo catalogue is the secondary "try it first" option.
     if (activeSource === 'local') {
       const demoSong = lastLocalDemoSong || LOCAL_DEMO_SONGS[0];
       if (demoSong) {
@@ -303,12 +334,24 @@ export default function AppHome() {
         return;
       }
     }
-    changeSource('ytmusic');
+    setShowConnectModal(true);
   };
 
   const handleHeroSecondary = () => {
     if (activeSource === 'ytmusic' && youtubeConnected) { void loadSourcePlaylists(); return; }
-    if (activeSource === 'ytmusic') { setShowConnectModal(true); return; }
+    if (activeSource === 'ytmusic' && !youtubeConnected) {
+      // Secondary action on the unconnected console is the demo-first experience.
+      const demoPlaylist = FEATURED_SONGS.filter(song => song.source === 'ytmusic');
+      const demoSong = demoPlaylist[0];
+      if (demoSong) {
+        setPlaylist(demoPlaylist);
+        play(demoSong, demoPlaylist);
+        navigate('/player?demo=1', { state: { demo: true } });
+        return;
+      }
+      setShowConnectModal(true);
+      return;
+    }
     if (activeSource === 'local') { setShowConnectModal(true); return; }
     changeSource('ytmusic');
   };
@@ -422,7 +465,11 @@ export default function AppHome() {
             <div className="flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-end">
               {/* Music source switcher */}
               <div className="space-y-1"><p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">{t('appHome.yourMusic')}</p><div className="flex w-full rounded-2xl border border-white/[0.1] bg-white/[0.04] p-1 backdrop-blur-md sm:w-fit" role="group" aria-label={t('appHome.sourceGroupAria')}>
-                {[...sources, ...(spotifyAvailable ? [{ id: 'spotify' as const, labelKey: 'appHome.spotifySource', dot: 'bg-[#1ed760]' }] : [])].map(source => (
+                {[
+                  ...sources,
+                  ...(spotifyAvailable ? [{ id: 'spotify' as const, labelKey: 'appHome.spotifySource', dot: 'bg-[#1ed760]' }] : []),
+                  { id: 'local' as const, labelKey: 'appHome.localSource', dot: 'bg-amber-300' },
+                ].map(source => (
                   <button
                     type="button"
                     key={source.id}
@@ -610,31 +657,77 @@ export default function AppHome() {
             {youtubeError && <div role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-400/10 p-3 text-xs leading-5 text-rose-200"><YouTubeFailureMessage failure={youtubeError} /></div>}
             {activeSource === 'ytmusic' && youtubeConnected && <div className="mt-4 rounded-xl border border-emerald-400/20 bg-emerald-400/10 p-3 text-xs text-emerald-100"><p className="font-bold">{t('appHome.connectedYt', { name: youtubeProfile?.name || 'YouTube', sync: syncCopy })}</p><p className="mt-1 text-emerald-100/75">{t('appHome.playlistsShared')}</p>{libraryError ? <YouTubeFailureMessage failure={libraryError} compact className="mt-2 text-rose-200" /> : null}<div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={() => void loadSourcePlaylists()} disabled={isSyncingLibrary} className="rounded-lg border border-emerald-200/25 px-3 py-1.5 font-bold transition hover:bg-emerald-300/10 disabled:opacity-60">{isSyncingLibrary ? t('appHome.syncing') : t('appHome.resync')}</button><button type="button" onClick={() => { setShowConnectModal(false); navigate('/library'); }} className="rounded-lg border border-emerald-200/25 px-3 py-1.5 font-bold transition hover:bg-emerald-300/10">{t('appHome.openLibrary')}</button></div></div>}
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
-              <button type="button" onClick={() => changeSource('ytmusic')} className={`min-h-16 rounded-xl border px-4 py-3 text-left text-xs font-bold transition ${activeSource === 'ytmusic' ? 'border-[#ff3d57]/60 bg-[#ff3d57]/10 text-white' : 'border-white/10 bg-white/[0.03] text-slate-400'}`}>
-                <span className="block text-sm text-[#ff7180]">YouTube Music</span>
-                <span className="mt-1 block font-normal text-slate-500">{t('appHome.readPrivatePlaylists')}</span>
-              </button>
-              {spotifyAvailable ? (
-              <button type="button" onClick={() => changeSource('spotify')} className={`min-h-16 rounded-xl border px-4 py-3 text-left text-xs font-bold transition ${activeSource === 'spotify' ? 'border-[#1ed760]/60 bg-[#1ed760]/10 text-white' : 'border-white/10 bg-white/[0.03] text-slate-400'}`}>
-                <span className="block text-sm text-[#1ed760]">Spotify</span>
-                <span className="mt-1 block font-normal text-slate-500">{t('appHome.syncSpotify')}</span>
-              </button>
-              ) : null}
-            </div>
-            <div className="mt-6 flex justify-end gap-2">
-              <button type="button" onClick={() => setShowConnectModal(false)} className="rounded-xl px-4 py-2.5 text-xs font-bold text-slate-400 transition hover:bg-white/5 hover:text-white">{t('appHome.later')}</button>
-              {(!spotifyAvailable || activeSource !== 'spotify') ? (youtubeConnected ? (
-                <div className="flex flex-wrap justify-end gap-2">
-                  <button type="button" onClick={() => void switchYouTubeAccount()} className="rounded-xl border border-[#ff7180]/35 bg-[#ff3d57]/10 px-4 py-2.5 text-xs font-extrabold text-[#ffb0b8] transition hover:bg-[#ff3d57]/20">{t('appHome.switchAccount')}</button>
-                  <button type="button" onClick={() => { disconnectYouTube(); setShowConnectModal(false); }} className="rounded-xl border border-rose-400/25 px-4 py-2.5 text-xs font-extrabold text-rose-200 transition hover:bg-rose-400/10">{t('appHome.signOutYouTube')}</button>
+              <div className={`min-h-16 rounded-xl border px-4 py-3 transition ${activeSource === 'ytmusic' ? 'border-[#ff3d57]/60 bg-[#ff3d57]/10' : 'border-white/10 bg-white/[0.03]'}`}>
+                <div className="flex items-center justify-between">
+                  <span className="block text-sm font-bold text-[#ff7180]">YouTube Music</span>
+                  {youtubeConnected && <Check aria-hidden="true" className="h-4 w-4 text-emerald-400" />}
                 </div>
-              ) : (
-                <button type="button" onClick={() => void connectYouTube()} className="rounded-xl bg-[#ff3d57] px-5 py-2.5 text-xs font-extrabold text-white transition hover:brightness-110 active:scale-95">{t('appHome.signInYouTube')}</button>
-              )) : spotifyConnected ? (
-                <button type="button" onClick={() => { disconnectSpotify(); setShowConnectModal(false); }} className="rounded-xl border border-rose-400/25 px-5 py-2.5 text-xs font-extrabold text-rose-200 transition hover:bg-rose-400/10">{t('appHome.disconnect')}</button>
-              ) : (
-                <button type="button" onClick={() => void connectSpotify()} className="rounded-xl bg-[#62f5c4] px-5 py-2.5 text-xs font-extrabold text-black transition hover:brightness-110 active:scale-95">{t('appHome.signInSpotify')}</button>
-              )}
+                <p className="mt-1 block font-normal text-slate-500">{t('appHome.readPrivatePlaylists')}</p>
+                {youtubeConnected ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button type="button" onClick={() => { setShowConnectModal(false); navigate('/library'); }} className="rounded-lg border border-emerald-200/25 px-3 py-1.5 font-bold text-emerald-100 transition hover:bg-emerald-300/10">{t('appHome.openLibrary')}</button>
+                    <button type="button" onClick={() => void switchYouTubeAccount()} className="rounded-lg border border-[#ff7180]/35 bg-[#ff3d57]/10 px-3 py-1.5 font-bold text-[#ffb0b8] transition hover:bg-[#ff3d57]/20">{t('appHome.switchAccount')}</button>
+                    <button type="button" onClick={() => { disconnectYouTube(); }} className="rounded-lg border border-rose-400/25 px-3 py-1.5 font-bold text-rose-200 transition hover:bg-rose-400/10">{t('appHome.signOutYouTube')}</button>
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => void connectYouTube()} className="mt-3 w-full rounded-lg bg-[#ff3d57] px-4 py-2 text-xs font-extrabold text-white transition hover:brightness-110 active:scale-95">{t('appHome.signInYouTube')}</button>
+                )}
+              </div>
+
+              <div className={`min-h-16 rounded-xl border px-4 py-3 transition ${activeSource === 'spotify' ? 'border-[#1ed760]/60 bg-[#1ed760]/10' : 'border-white/10 bg-white/[0.03]'}`}>
+                <div className="flex items-center justify-between">
+                  <span className="block text-sm font-bold text-[#1ed760]">Spotify</span>
+                  {spotifyConnected && <Check aria-hidden="true" className="h-4 w-4 text-emerald-400" />}
+                </div>
+                <p className="mt-1 block font-normal text-slate-500">{t('appHome.syncSpotify')}</p>
+                {spotifyConnected ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button type="button" onClick={() => { setShowConnectModal(false); navigate('/library'); }} className="rounded-lg border border-emerald-200/25 px-3 py-1.5 font-bold text-emerald-100 transition hover:bg-emerald-300/10">{t('appHome.openLibrary')}</button>
+                    <button type="button" onClick={() => { disconnectSpotify(); }} className="rounded-lg border border-rose-400/25 px-3 py-1.5 font-bold text-rose-200 transition hover:bg-rose-400/10">{t('appHome.disconnect')}</button>
+                  </div>
+                ) : spotifyAvailable ? (
+                  <button type="button" onClick={() => { changeSource('spotify'); void connectSpotify(); }} className="mt-3 w-full rounded-lg bg-[#1ed760] px-4 py-2 text-xs font-extrabold text-black transition hover:brightness-110 active:scale-95">{t('appHome.signInSpotify')}</button>
+                ) : (
+                  // Inline setup: one dialog, one flow - no trip to the Settings page in between.
+                  <div className="mt-3 space-y-2.5">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">{t('appHome.spotifyClientIdLabel')}</label>
+                      <input
+                        value={spotifyDraft}
+                        onChange={event => { setSpotifyDraft(event.target.value); setSpotifyDraftNotice(''); }}
+                        spellCheck={false}
+                        autoComplete="off"
+                        placeholder={t('appHome.spotifyClientIdPlaceholder')}
+                        className="w-full rounded-lg border border-white/10 bg-[#111720] px-3 py-2 font-mono text-xs text-white outline-none focus:border-[#1ed760]/50"
+                      />
+                      <p className="mt-1 text-[10px] leading-4 text-slate-500">{t('appHome.spotifyClientIdHint')}</p>
+                      {spotifyDraftNotice === 'invalid' && <p className="mt-1 text-[10px] font-bold text-rose-300">{t('appHome.spotifyClientIdInvalid')}</p>}
+                      {spotifyDraftNotice === 'saved' && <p className="mt-1 text-[10px] font-bold text-[#9ff9d7]">{t('appHome.spotifyClientIdSaved')}</p>}
+                    </div>
+                    <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer" className="inline-block text-[11px] font-bold text-[#1ed760] underline-offset-2 hover:underline">{t('appHome.spotifyDashboardLink')}</a>
+                    <div className="flex items-center gap-2">
+                      <code className="min-w-0 flex-1 truncate rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[10px] text-slate-400">{spotifyRedirectUri}</code>
+                      <button type="button" onClick={() => void copySpotifyRedirect()} className="shrink-0 rounded-md border border-white/10 px-2 py-1 text-[10px] font-bold text-slate-300 transition hover:bg-white/[0.06]">{spotifyRedirectCopied ? t('appHome.copied') : t('appHome.copy')}</button>
+                    </div>
+                    <button type="button" onClick={() => { saveSpotifyClientId(); if (useSpotifyCredentialStore.getState().clientId) void connectSpotify(); }} className="w-full rounded-lg bg-[#1ed760] px-4 py-2 text-xs font-extrabold text-black transition hover:brightness-110 active:scale-95">{t('appHome.spotifySaveAndConnect')}</button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Continuous next step: once either source is connected, the dialog's closing move is
+                the listener's own library, not "later". */}
+            {(youtubeConnected || spotifyConnected) && (
+              <div className="mt-5 rounded-2xl border border-emerald-400/20 bg-emerald-400/10 p-3">
+                <p className="text-[11px] font-bold text-emerald-100">{t('appHome.connectedReady')}</p>
+                <div className="mt-2 flex flex-wrap justify-end gap-2">
+                  <button type="button" onClick={() => { setShowConnectModal(false); navigate('/library'); }} className="rounded-xl bg-emerald-400 px-4 py-2 text-xs font-extrabold text-black transition hover:brightness-110 active:scale-95">{t('appHome.openLibrary')}</button>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-6 flex justify-end">
+              <button type="button" onClick={() => setShowConnectModal(false)} className="rounded-xl px-4 py-2.5 text-xs font-bold text-slate-400 transition hover:bg-white/5 hover:text-white">{t('appHome.later')}</button>
             </div>
           </div>
         </div>
