@@ -101,7 +101,7 @@
     "openMyLibrary": "Open my music library",
     "syncMyLibrary": "Sync my music library",
     "tryStageFirst": "Try the Echora stage first",
-    "consoleYtConnect": "Try the showcase tracks to experience synced lyrics, visual stages, and playback controls; connect YouTube Music later to load your private playlists.",
+    "consoleYtConnect": "Connect your YouTube Music to load your private playlists; if you'd rather look around first, the showcase tracks are right there.",
     "playDemoNow": "Play showcase tracks now",
     "playMyMusic": "Play my own music",
     "spotifyDisabled": "Spotify is not enabled",
@@ -211,6 +211,17 @@
     "spotifyLinkNotConnected": "Connect Spotify first.",
     "spotifyLinkUnavailable": "Could not read the tracks of “{name}”. Spotify only serves playlists you own or collaborate on.",
     "spotifyLinkOpened": "Loaded “{name}”, {count} songs.",
-    "spotifyLinkFailed": "Could not open that playlist."
+    "spotifyLinkFailed": "Could not open that playlist.",
+    "connectMusic": "Connect your music",
+    "spotifyClientIdLabel": "Spotify Client ID",
+    "spotifyClientIdPlaceholder": "Paste your 32-character Client ID",
+    "spotifyClientIdHint": "Create an app in the Spotify Developer Dashboard - only the Client ID is needed (no secret) - and paste it here to sign in.",
+    "spotifyClientIdInvalid": "That Client ID looks invalid - copy the full ID from the dashboard.",
+    "spotifyClientIdSaved": "Saved - you can connect now.",
+    "spotifyDashboardLink": "Go to Spotify Developer Dashboard",
+    "spotifySaveAndConnect": "Save and connect Spotify",
+    "copied": "Copied",
+    "copy": "Copy",
+    "connectedReady": "Ready - open your library to start listening."
   }
 }

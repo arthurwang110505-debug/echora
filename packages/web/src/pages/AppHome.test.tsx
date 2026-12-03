@@ -119,6 +119,38 @@ describe('AppHome (the /app shell)', () => {
 
     expect(markup).toContain('繼續上次的展示曲目');
   });
+
+  it('lists the local demo source last, behind the connected sources', () => {
+    const markup = renderToStaticMarkup(<AppHome />);
+
+    // The switcher renders YouTube Music, then Spotify (the credential mock supplies a Client ID),
+    // with the local demo catalogue at the end. Match the switcher's own aria-labels, which appear
+    // nowhere else in the shell.
+    const yt = markup.indexOf('切換來源至 YouTube Music');
+    const spotify = markup.indexOf('切換來源至 Spotify');
+    const local = markup.indexOf('切換來源至 本機展示');
+    expect(yt).toBeGreaterThan(-1);
+    expect(spotify).toBeGreaterThan(yt);
+    expect(local).toBeGreaterThan(spotify);
+  });
+
+  it('makes the connected-music path the primary action on the unconnected console', () => {
+    Object.assign(mocks.player, {
+      activeSource: 'ytmusic',
+      youtubeConnected: false,
+      youtubeConnectionState: 'idle',
+      selectedPlaylistId: null,
+      loadedPlaylistId: null,
+      userPlaylists: [],
+      playlist: [],
+    });
+
+    const markup = renderToStaticMarkup(<AppHome />);
+
+    // Primary = connect, secondary = try the demo catalogue (the old order was the reverse).
+    expect(markup).toContain('連接你的音樂');
+    expect(markup).toContain('立即播放展示曲目');
+  });
 });
 
 describe('AppHome Spotify search and playlist links', () => {
