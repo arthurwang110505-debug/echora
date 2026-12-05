@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildLyricSearchQuery, cleanSongTitle, isNoiseSegment, splitArtistAndTitle } from './songTitle';
+import {
+  buildLyricSearchQueries,
+  buildLyricSearchQuery,
+  cleanSongTitle,
+  isNoiseSegment,
+  splitArtistAndTitle,
+  stripVersionSuffix,
+} from './songTitle';
 
 /**
  * Every case here is a shape that actually appears in a YouTube playlist, because that is the input:
@@ -151,5 +158,86 @@ describe('buildLyricSearchQuery', () => {
       title: "(What's the Story) Morning Glory?",
       artist: 'Oasis',
     });
+  });
+});
+
+/**
+ * Spotify titles. These were read as `Artist - Title`, so `Bohemian Rhapsody - Remastered 2011` by
+ * Queen searched for a song called "Remastered 2011" by an artist called "Bohemian Rhapsody", and
+ * LRCLIB answered "no lyrics" for a song it has.
+ */
+describe('Spotify version suffixes', () => {
+  it.each([
+    ['Bohemian Rhapsody - Remastered 2011', 'Bohemian Rhapsody'],
+    ['Yesterday - Remastered 2009', 'Yesterday'],
+    ['Heroes - 2017 Remaster', 'Heroes'],
+    ['Song - Live at Wembley', 'Song'],
+    ['Song - Live', 'Song'],
+    ['Song - Radio Edit', 'Song'],
+    ['Song - Single Version', 'Song'],
+    ['Song - Mono', 'Song'],
+    ['Song - 2009 Mono Remaster', 'Song'],
+    ['Song - Acoustic', 'Song'],
+    ['Song - Demo', 'Song'],
+    ['Let It Go - From "Frozen"/Soundtrack Version', 'Let It Go'],
+    ['Song - feat. Someone', 'Song'],
+  ])('strips the suffix from %s', (input, expected) => {
+    expect(stripVersionSuffix(input)).toBe(expected);
+  });
+
+  it.each([
+    'YOASOBI - 夜に駆ける',
+    'Song - Some Remix',
+    'Jay-Z',
+    'A - B - C',
+  ])('leaves %s alone', input => {
+    expect(stripVersionSuffix(input)).toBe(input);
+  });
+
+  it('keeps the real artist for a remastered Spotify title', () => {
+    expect(buildLyricSearchQuery({ title: 'Bohemian Rhapsody - Remastered 2011', artist: 'Queen', durationMs: 354000 })).toEqual({
+      title: 'Bohemian Rhapsody',
+      artist: 'Queen',
+      durationMs: 354000,
+    });
+  });
+
+  it('drops a bracketed guest performer and a soundtrack note', () => {
+    expect(cleanSongTitle('Song (feat. Someone)')).toBe('Song');
+    expect(cleanSongTitle('Song (ft. Someone)')).toBe('Song');
+    expect(cleanSongTitle('Let It Go (From "Frozen")')).toBe('Let It Go');
+    expect(cleanSongTitle('Song (From the Motion Picture "Film")')).toBe('Song');
+  });
+
+  it('keeps a bracket that only starts with "from"', () => {
+    expect(cleanSongTitle('(From Me) To You')).toBe('(From Me) To You');
+  });
+});
+
+describe('buildLyricSearchQueries', () => {
+  it('returns one query when there is nothing ambiguous', () => {
+    expect(buildLyricSearchQueries({ title: '晴天', artist: '周杰倫' })).toEqual([
+      { title: '晴天', artist: '周杰倫', durationMs: undefined },
+    ]);
+  });
+
+  it('tries the split reading first, then the title with the song\'s own artist', () => {
+    // A label channel uploading `Artist - Song`: the split is the likely reading, but if the dash
+    // was part of the title, the unsplit one is the right query.
+    expect(buildLyricSearchQueries({ title: 'YOASOBI - 夜に駆ける', artist: 'Sony Music' })).toEqual([
+      { title: '夜に駆ける', artist: 'YOASOBI', durationMs: undefined },
+      { title: 'YOASOBI - 夜に駆ける', artist: 'Sony Music', durationMs: undefined },
+    ]);
+  });
+
+  it('does not add an alternative when the channel already names the left half', () => {
+    expect(buildLyricSearchQueries({ title: 'YOASOBI - 夜に駆ける', artist: 'Ayase / YOASOBI' })).toEqual([
+      { title: '夜に駆ける', artist: 'YOASOBI', durationMs: undefined },
+    ]);
+  });
+
+  it('prefers the unsplit reading when the song\'s artist names the right half', () => {
+    const [first] = buildLyricSearchQueries({ title: 'Love Story - Queen Medley', artist: 'Queen' });
+    expect(first).toEqual({ title: 'Love Story - Queen Medley', artist: 'Queen', durationMs: undefined });
   });
 });

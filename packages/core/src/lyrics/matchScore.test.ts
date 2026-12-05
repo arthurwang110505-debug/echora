@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_MATCH_THRESHOLD, durationSimilarity, normalizeForMatch, pickBestCandidate, scoreCandidate, similarity, type LyricCandidate } from './matchScore';
+import { artistSimilarity, DEFAULT_MATCH_THRESHOLD, durationSimilarity, normalizeForMatch, pickBestCandidate, scoreCandidate, similarity, type LyricCandidate } from './matchScore';
 
 /**
  * The failure this module exists for, in one sentence: LRCLIB's search returns a list, the old code
@@ -212,5 +212,56 @@ describe('pickBestCandidate', () => {
 
     expect(scoreCandidate(titleOnly, query).score).toBeLessThan(DEFAULT_MATCH_THRESHOLD);
     expect(scoreCandidate(corroborated, query).score).toBeGreaterThanOrEqual(DEFAULT_MATCH_THRESHOLD);
+  });
+});
+
+/**
+ * "LRCLIB has the song, Echora says no lyrics." Each case is a correct record that the previous
+ * scoring rejected.
+ */
+describe('accepting correct records it used to reject', () => {
+  it('accepts an exact title and artist when the music video runs long', () => {
+    // A YouTube MV with a 45 s intro: the duration says nothing about the song.
+    const record = candidate({ name: '告白氣球', artistName: '周杰倫', duration: 215 });
+    const best = pickBestCandidate([record], { title: '告白氣球', artist: '周杰倫', duration: 260 });
+    expect(best?.candidate).toBe(record);
+  });
+
+  it('still prefers the recording whose duration agrees', () => {
+    const query = { title: '夜に駆ける', artist: 'YOASOBI', duration: 261 };
+    const studio = scoreCandidate(candidate({ name: '夜に駆ける', artistName: 'YOASOBI', duration: 261 }), query);
+    const live = scoreCandidate(candidate({ name: '夜に駆ける', artistName: 'YOASOBI', duration: 330 }), query);
+    expect(studio.score).toBeGreaterThan(live.score);
+  });
+
+  it('does not extend the duration floor to a title-only match', () => {
+    const record = candidate({ name: '夜に駆ける', artistName: 'Piano Cover Channel', duration: 120 });
+    expect(pickBestCandidate([record], { title: '夜に駆ける', artist: 'YOASOBI', duration: 261 })).toBeNull();
+  });
+
+  it('accepts a localized artist name when title and duration agree', () => {
+    const record = candidate({ name: '告白氣球', artistName: 'Jay Chou', duration: 215 });
+    expect(pickBestCandidate([record], { title: '告白氣球', artist: '周杰倫', duration: 216 })?.candidate).toBe(record);
+  });
+
+  it('scores against the best of several query readings', () => {
+    const record = candidate({ name: '夜に駆ける', artistName: 'YOASOBI', duration: 261 });
+    const best = pickBestCandidate([record], [
+      { title: 'YOASOBI - 夜に駆ける', artist: 'Sony Music', duration: 261 },
+      { title: '夜に駆ける', artist: 'YOASOBI', duration: 261 },
+    ]);
+    expect(best?.score).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('artistSimilarity', () => {
+  it('matches one performer against a credited line', () => {
+    expect(artistSimilarity('Queen & David Bowie', 'Queen')).toBe(1);
+    expect(artistSimilarity('米津玄師, 菅田将暉', '菅田将暉')).toBe(1);
+    expect(artistSimilarity('Main feat. Guest', 'Main')).toBe(1);
+  });
+
+  it('does not inflate unrelated names', () => {
+    expect(artistSimilarity('LiSA', 'YOASOBI')).toBeLessThan(0.5);
   });
 });
