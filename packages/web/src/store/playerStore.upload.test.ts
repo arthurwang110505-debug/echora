@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Song } from '@echora/core';
 import i18n from '../i18n';
 import { usePlayerStore } from './playerStore';
-import { resetUploadedTracksForTests, stripUploadUrls, useUploadedTracksStore } from './uploadedTracks';
+import { stripUploadUrls, useUploadedTracksStore } from './uploadedTracks';
+import { resetUploadedTracksForTests } from './uploadedTracksEngine';
 
 const memoryStorage = () => {
   const values = new Map<string, string>();
@@ -14,8 +15,6 @@ const memoryStorage = () => {
 };
 
 const audioFile = (name: string) => new File([new Uint8Array(1024)], name, { type: 'audio/mpeg', lastModified: 1 });
-
-const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
 beforeEach(() => {
   vi.stubGlobal('window', {
@@ -57,10 +56,9 @@ describe('playing uploaded music', () => {
     const ghost: Song = { id: 'upload-gone', title: 'Gone', artists: [], source: 'upload' };
 
     usePlayerStore.getState().play(ghost);
-    await flush();
+    await vi.waitFor(() => expect(usePlayerStore.getState().playbackState).toBe('error'));
 
     const state = usePlayerStore.getState();
-    expect(state.playbackState).toBe('error');
     expect(state.localError).toBe(i18n.t('player.uploadMissing'));
   });
 

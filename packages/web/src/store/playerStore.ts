@@ -1015,41 +1015,6 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
 usePlayerStore.subscribe(state => schedulePlaybackSnapshot(state));
 
-/**
- * Keeps uploads in the player pointing at live blob URLs. Persisted songs arrive without URLs (see
- * `refreshLocalDemoArtwork`); once the upload library has loaded, every copy the player holds - the
- * current song, the queue, recents and favourites - is swapped for the live one. A restored current
- * song therefore gets its cover back and becomes playable without the listener re-picking it.
- */
-const syncUploadedSongs = (songs: Song[]) => {
-  const live = new Map(songs.map(song => [song.id, song]));
-  const swap = (song: Song) => (song.source === 'upload' ? live.get(song.id) || stripUploadUrls(song) : song);
-  const swapList = (list: Song[]) => {
-    let changed = false;
-    const next = list.map(song => {
-      const swapped = swap(song);
-      if (swapped !== song) changed = true;
-      return swapped;
-    });
-    return changed ? next : list;
-  };
-  const state = usePlayerStore.getState();
-  const currentSong = state.currentSong ? swap(state.currentSong) : null;
-  const playlist = swapList(state.playlist);
-  const recentSongs = swapList(state.recentSongs);
-  const favoriteSongs = swapList(state.favoriteSongs);
-  if (currentSong === state.currentSong && playlist === state.playlist && recentSongs === state.recentSongs && favoriteSongs === state.favoriteSongs) return;
-  usePlayerStore.setState({ currentSong, playlist, recentSongs, favoriteSongs });
-};
-
-useUploadedTracksStore.subscribe((state, previous) => {
-  if (state.songs !== previous.songs) syncUploadedSongs(state.songs);
-  if (state.lyricsRevision !== previous.lyricsRevision) {
-    const current = usePlayerStore.getState().currentSong;
-    if (current?.source === 'upload' && state.lyricsUpdatedIds.includes(current.id)) void usePlayerStore.getState().fetchLyrics(current);
-  }
-});
-
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushPlaybackSnapshot(usePlayerStore.getState());

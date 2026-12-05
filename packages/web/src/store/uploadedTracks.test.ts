@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readUploadedLyrics } from '../playback/lyricsImport';
-import { resetUploadedTracksForTests, resolveUploadedSong, stripUploadUrls, useUploadedTracksStore } from './uploadedTracks';
+import { resolveUploadedSong, stripUploadUrls, useUploadedTracksStore } from './uploadedTracks';
+import { resetUploadedTracksForTests } from './uploadedTracksEngine';
 
 // The test environment has no IndexedDB, which is exactly the private-mode path: uploads must still
 // import and play for the session, and say that they will not persist.

@@ -17,8 +17,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     restorePlaybackSnapshot();
-    // Uploaded music lives in IndexedDB; loading it up front keeps picking an upload synchronous.
-    void useUploadedTracksStore.getState().hydrate();
+    // Uploaded music lives in IndexedDB. It is only loaded when this listener has uploads in their
+    // history (the snapshot is handled by restorePlaybackSnapshot), so nobody else pays for it.
+    const { recentSongs, favoriteSongs } = usePlayerStore.getState();
+    if (recentSongs.some(song => song.source === 'upload') || favoriteSongs.some(song => song.source === 'upload')) {
+      void useUploadedTracksStore.getState().hydrate();
+    }
     void restoreSpotifySession();
     // No callback route to skip any more: a GIS token lives in memory, so on a cold load this is a
     // no-op and the user is simply disconnected.
