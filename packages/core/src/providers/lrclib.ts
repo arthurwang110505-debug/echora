@@ -17,20 +17,43 @@ export interface LrcLibTrack {
 
 const LRCLIB_TIMEOUT_MS = 8000;
 
-const fetchLrcLib = async (url: string, attempt = 0): Promise<Response> => {
+const fetchLrcLib = async (url: string, attempt = 0, signal?: AbortSignal): Promise<Response> => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), LRCLIB_TIMEOUT_MS);
+  // A caller's signal (the listener typed a new query) cancels the request as well as the timeout.
+  const forwardAbort = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  signal?.addEventListener('abort', forwardAbort, { once: true });
   try {
     const response = await fetch(url, { signal: controller.signal });
-    if (response.status === 429 && attempt < 1) {
+    if (response.status === 429 && attempt < 1 && !signal?.aborted) {
       await new Promise(resolve => setTimeout(resolve, 800));
-      return fetchLrcLib(url, attempt + 1);
+      return fetchLrcLib(url, attempt + 1, signal);
     }
     return response;
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', forwardAbort);
   }
 };
+
+/**
+ * One LRCLIB free-text search, for the listener's own search box in the lyrics panel.
+ *
+ * Unlike `fetchLrcLibLyrics` this does not choose: it returns what LRCLIB returns, so the listener
+ * can pick the record they recognise when the automatic match found nothing or the wrong one. A
+ * network failure or a non-OK status throws, so the panel can tell "nothing found" from "could not
+ * search"; aborting through `signal` rejects with the abort error.
+ */
+export async function searchLrcLib(query: string, options: { signal?: AbortSignal } = {}): Promise<LrcLibTrack[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const res = await fetchLrcLib(`https://lrclib.net/api/search?${new URLSearchParams({ q }).toString()}`, 0, options.signal);
+  if (!res.ok) throw new Error(`LRCLIB search failed (${res.status})`);
+  const results: unknown = await res.json();
+  if (!Array.isArray(results)) return [];
+  return (results as LrcLibTrack[]).filter(track => track && typeof track.name === 'string');
+}
 
 /** A search result this good ends the search: nothing a further request finds can beat it by much. */
 const CONFIDENT_SCORE = 0.9;

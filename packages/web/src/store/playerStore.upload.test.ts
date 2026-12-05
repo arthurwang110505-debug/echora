@@ -96,3 +96,57 @@ describe('playing uploaded music', () => {
     expect(usePlayerStore.getState().currentSong?.title).toBe('Three');
   });
 });
+
+describe('picking lyrics from the LRCLIB search', () => {
+  const song: Song = { id: 'sp-1', title: '晴天', artists: [{ id: 'a', name: '周杰倫' }], source: 'spotify', durationMs: 269000 };
+  const record = {
+    id: 9,
+    name: '晴天',
+    artistName: '周杰倫',
+    duration: 269,
+    instrumental: false,
+    syncedLyrics: '[00:29.00] 故事的小黃花\n[00:33.00] 從出生那年就飄著',
+  };
+
+  it('shows the picked record and keeps it for the next time the song plays', async () => {
+    usePlayerStore.setState({ currentSong: song, currentLyrics: null });
+
+    expect(usePlayerStore.getState().applyLrcLibTrack(record)).toBe(true);
+    expect(usePlayerStore.getState().currentLyrics).toMatchObject({ origin: 'lrclib', availability: 'available' });
+
+    // Next play: no network needed, the pick comes back with its own origin.
+    usePlayerStore.setState({ currentLyrics: null });
+    await usePlayerStore.getState().fetchLyrics(song);
+    expect(usePlayerStore.getState().currentLyrics?.lines[0]?.fullText).toBe('故事的小黃花');
+    expect(usePlayerStore.getState().currentLyrics?.origin).toBe('lrclib');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('refuses a record without timed lyrics', () => {
+    usePlayerStore.setState({ currentSong: song, currentLyrics: null });
+    expect(usePlayerStore.getState().applyLrcLibTrack({ ...record, syncedLyrics: undefined, plainLyrics: '故事的小黃花' })).toBe(false);
+    expect(usePlayerStore.getState().currentLyrics).toBeNull();
+  });
+
+  it('forgets the pick when the listener asks for the automatic match again', async () => {
+    usePlayerStore.setState({ currentSong: song, currentLyrics: null });
+    usePlayerStore.getState().applyLrcLibTrack(record);
+
+    await usePlayerStore.getState().rematchLyrics();
+
+    // The network is offline in these tests, so the automatic match finds nothing - which proves
+    // the stored pick was not simply served again.
+    expect(fetch).toHaveBeenCalled();
+    expect(usePlayerStore.getState().currentLyrics?.lines ?? []).toHaveLength(0);
+  });
+
+  it('leaves lyrics the listener imported alone on a re-match', async () => {
+    usePlayerStore.setState({ currentSong: song, currentLyrics: null });
+    usePlayerStore.getState().importLyricsText('[00:01.00] mine');
+
+    await usePlayerStore.getState().rematchLyrics();
+
+    expect(usePlayerStore.getState().currentLyrics).toMatchObject({ origin: 'upload' });
+    expect(usePlayerStore.getState().currentLyrics?.lines[0]?.fullText).toBe('mine');
+  });
+});

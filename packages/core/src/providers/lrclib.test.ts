@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchLrcLibLyrics, processLrcLibTrack } from './lrclib';
+import { fetchLrcLibLyrics, processLrcLibTrack, searchLrcLib } from './lrclib';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -182,5 +182,42 @@ describe('LRCLib finding songs it has', () => {
 
     const result = await fetchLrcLibLyrics({ trackName: '夜に駆ける', artistName: 'YOASOBI', duration: 261 });
     expect(result?.lines[0]?.fullText).toBe('found');
+  });
+});
+
+describe('searchLrcLib', () => {
+  it('sends the listener\'s query as free text and returns the records', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      urls.push(String(url));
+      return new Response(JSON.stringify([{ id: 1, name: '晴天', artistName: '周杰倫', duration: 269, syncedLyrics: '[00:01.00] a' }]));
+    }));
+
+    const results = await searchLrcLib('  晴天 周杰倫 ');
+
+    expect(new URL(urls[0]!).searchParams.get('q')).toBe('晴天 周杰倫');
+    expect(results.map(track => track.id)).toEqual([1]);
+  });
+
+  it('does not call the API for an empty query', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await searchLrcLib('   ')).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('throws on a failed request so the panel can say so', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })));
+    await expect(searchLrcLib('晴天')).rejects.toThrow('500');
+  });
+
+  it('cancels through the caller\'s signal', async () => {
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+    })));
+    const controller = new AbortController();
+    const pending = searchLrcLib('晴天', { signal: controller.signal });
+    controller.abort();
+    await expect(pending).rejects.toThrow('Aborted');
   });
 });

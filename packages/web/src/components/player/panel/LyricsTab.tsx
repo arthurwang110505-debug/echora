@@ -4,11 +4,13 @@ import { FileDown, Search } from 'lucide-react';
 import type { LyricOrigin } from '@echora/core';
 import LyricsOffsetPanel from '../LyricsOffsetPanel';
 import LyricSegmentationPanel from '../LyricSegmentationPanel';
+import LrcLibSearchPanel, { type LrcLibSearchPanelProps } from './LrcLibSearchPanel';
 import type { LyricSegmentationController } from '../../../hooks/useLyricSegmentation';
 
 // src/components/player/panel/LyricsTab.tsx
 // 歌詞資訊 tab: the three things upstream offers for the playing song — kick off an online
-// lyrics match, import a local lyrics file / pasted lyrics, and nudge the lyrics timeline.
+// lyrics match, import a local lyrics file / pasted lyrics, and nudge the lyrics timeline. Echora adds
+// a search of its own under the online match, for when the automatic one picks nothing or wrong.
 
 export type LyricsTabProps = {
   isMatching: boolean;
@@ -25,6 +27,8 @@ export type LyricsTabProps = {
   /** Split of the line being sung, and its text, for the panel's live preview. */
   activeLineSplit: string[];
   activeLineText: string | null;
+  /** The listener's own LRCLIB search; absent when there is no song to attach lyrics to. */
+  manualSearch?: LrcLibSearchPanelProps;
 };
 
 export default function LyricsTab({
@@ -41,6 +45,7 @@ export default function LyricsTab({
   segmentation,
   activeLineSplit,
   activeLineText,
+  manualSearch,
 }: LyricsTabProps) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState('');
@@ -86,6 +91,8 @@ export default function LyricsTab({
         <Search aria-hidden="true" size={14} className={isMatching ? 'animate-pulse' : ''} />
         {isMatching ? t('panel.matching') : matchedFlash ? t('panel.matched') : t('panel.matchOnline')}
       </button>
+
+      {manualSearch && <LrcLibSearchPanel {...manualSearch} />}
 
       <div className="rounded-xl border border-white/10 bg-black/15 px-3 py-2.5">
         <p className="text-xs font-bold text-white">{t('panel.importLocal')}</p>

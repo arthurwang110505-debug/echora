@@ -3,6 +3,8 @@ import {
   type Song,
   type LyricData,
   fetchLrcLibLyrics,
+  processLrcLibTrack,
+  type LrcLibTrack,
   SpotifyProvider,
   YouTubeMusicProvider,
   extractYouTubeVideoId,
@@ -28,7 +30,7 @@ import { recordDiagnostic } from '../lib/diagnostics';
 import type { YouTubeFailure } from '../lib/youtubeFailure';
 import { isYouTubeVideo } from '../utils/youtubePlayback';
 import { IDLE_MEDIA_COMMAND, nextMediaCommand, type MediaCommand } from '../playback/mediaCommand';
-import { parseUploadedLyrics, readUploadedLyrics, writeUploadedLyrics } from '../playback/lyricsImport';
+import { parseUploadedLyrics, readUploadedLyrics, removeUploadedLyrics, writeUploadedLyrics } from '../playback/lyricsImport';
 import { getUploadedSong, resolveUploadedSong, stripUploadUrls, useUploadedTracksStore } from './uploadedTracks';
 import { isFileAudioSource, sourceIdForSong, type SourceId } from '../utils/sourceState';
 import i18n from '../i18n';
@@ -314,6 +316,16 @@ interface PlayerState {
   syncSpotifyPlayback: () => Promise<void>;
   fetchLyrics: (song: Song) => Promise<void>;
   importLyricsText: (raw: string) => boolean;
+  /**
+   * Applies a record the listener picked from their own LRCLIB search, and remembers it for this
+   * song. False when the record has no timed lyrics to show.
+   */
+  applyLrcLibTrack: (track: LrcLibTrack) => boolean;
+  /**
+   * The panel's 線上歌詞匹配: forgets a record the listener picked by hand, then matches again.
+   * Lyrics they imported themselves are left alone.
+   */
+  rematchLyrics: () => Promise<void>;
   loadSourcePlaylists: () => Promise<void>;
   loadSpotifyPlaylist: (playlistId: string) => Promise<void>;
   /** Runs a real Spotify catalogue search. Kept in the store so the results outlive the page. */
@@ -828,7 +840,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     // a canonical YouTube video id.
     const uploaded = readUploadedLyrics(song);
     if (uploaded?.lines?.length) {
-      if (get().currentSong?.id === requestedSongId) set({ currentLyrics: { ...uploaded, origin: 'upload', availability: 'available' }, isLoadingLyrics: false, lyricsStatus: 'available' });
+      // A record picked from the LRCLIB search is stored here too, and keeps its own origin.
+      if (get().currentSong?.id === requestedSongId) set({ currentLyrics: { ...uploaded, origin: uploaded.origin || 'upload', availability: 'available' }, isLoadingLyrics: false, lyricsStatus: 'available' });
       return;
     }
 
@@ -1010,6 +1023,25 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     writeUploadedLyrics(song, parsed);
     set({ currentLyrics: parsed, isLoadingLyrics: false, lyricsStatus: 'available' });
     return true;
+  },
+
+  applyLrcLibTrack: (track) => {
+    const song = get().currentSong;
+    if (!song || !track.syncedLyrics) return false;
+    const lyrics = processLrcLibTrack(track);
+    if (!lyrics?.lines.length) return false;
+    const picked: LyricData = { ...lyrics, origin: 'lrclib', availability: 'available' };
+    // Stored with the imports so the choice survives a reload and the next time the song plays.
+    writeUploadedLyrics(song, picked);
+    set({ currentLyrics: picked, isLoadingLyrics: false, lyricsStatus: 'available' });
+    return true;
+  },
+
+  rematchLyrics: async () => {
+    const song = get().currentSong;
+    if (!song) return;
+    if (readUploadedLyrics(song)?.origin === 'lrclib') removeUploadedLyrics(song);
+    await get().fetchLyrics(song);
   },
 }));
 
