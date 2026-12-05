@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import type { Playlist, Song } from '@echora/core';
 import { CoverImage } from '../LoadingSkeletons';
+import type { SourceId } from '../../utils/sourceState';
 
 type QueueDrawerProps = {
   playlist: Song[];
@@ -9,11 +10,11 @@ type QueueDrawerProps = {
   currentSong: Song;
   isPlaying: boolean;
   userPlaylists: Playlist[];
-  activeSource: 'spotify' | 'ytmusic' | 'local';
+  activeSource: SourceId;
   spotifyAvailable: boolean;
   onClose: () => void;
   onPlaySong: (song: Song) => void;
-  onSetActiveSource: (source: 'spotify' | 'ytmusic' | 'local') => void;
+  onSetActiveSource: (source: SourceId) => void;
   onLoadPlaylist: (playlist: Playlist) => void;
 };
 
@@ -32,11 +33,11 @@ export default function QueueDrawer({
 }: QueueDrawerProps) {
   const { t } = useTranslation();
   const sources = spotifyAvailable
-    ? (['ytmusic', 'local', 'spotify'] as const)
-    : (['ytmusic', 'local'] as const);
+    ? (['ytmusic', 'spotify', 'upload', 'local'] as const)
+    : (['ytmusic', 'upload', 'local'] as const);
 
   const getSourceLabel = (source: Song['source']) => (
-    source === 'ytmusic' ? 'YT Music' : source === 'spotify' ? 'Spotify' : t('player.localAudio')
+    source === 'ytmusic' ? 'YT Music' : source === 'spotify' ? 'Spotify' : source === 'upload' ? t('player.uploadAudio') : t('player.localAudio')
   );
 
   return (
@@ -72,7 +73,7 @@ export default function QueueDrawer({
               type="button"
               key={src}
               onClick={() => onSetActiveSource(src)}
-              aria-label={t('player.switchSourceAria', { label: src === 'spotify' ? 'Spotify' : src === 'ytmusic' ? 'YouTube Music' : t('player.localSource') })}
+              aria-label={t('player.switchSourceAria', { label: src === 'spotify' ? 'Spotify' : src === 'ytmusic' ? 'YouTube Music' : src === 'upload' ? t('player.uploadSource') : t('player.localSource') })}
               aria-pressed={activeSource === src}
               className={`min-h-11 min-w-0 flex-1 rounded-xl py-2 text-xs font-bold transition-all duration-200 btn-spring ${
                 activeSource === src
@@ -80,7 +81,7 @@ export default function QueueDrawer({
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              {src === 'spotify' ? 'Spotify' : src === 'ytmusic' ? 'YT Music' : t('player.local')}
+              {src === 'spotify' ? 'Spotify' : src === 'ytmusic' ? 'YT Music' : src === 'upload' ? t('player.upload') : t('player.local')}
             </button>
           ))}
         </div>

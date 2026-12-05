@@ -1,12 +1,13 @@
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ClipboardList, Smartphone, Sparkles } from 'lucide-react';
 import BrandMark from '../BrandMark';
+import type { SourceId } from '../../utils/sourceState';
 
 type PlayerHeaderProps = {
   isYouTubeVideoMode: boolean;
   displayMode: 'stage' | 'full';
   showPlaylistDrawer: boolean;
-  activeSource: 'spotify' | 'ytmusic' | 'local';
+  activeSource: SourceId;
   spotifyConnected: boolean;
   youtubeConnected: boolean;
   onBack: () => void;

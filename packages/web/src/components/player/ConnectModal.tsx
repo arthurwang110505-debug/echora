@@ -4,11 +4,12 @@ import { X } from 'lucide-react';
 import YouTubeFailureMessage from '../YouTubeFailureMessage';
 import type { YouTubeFailure } from '../../lib/youtubeFailure';
 import type { YouTubeConnectionState } from '../../store/playerStore';
+import type { SourceId } from '../../utils/sourceState';
 
 type ConnectModalProps = {
   dialogRef: RefObject<HTMLDivElement | null>;
   spotifyAvailable: boolean;
-  activeSource: 'spotify' | 'ytmusic' | 'local';
+  activeSource: SourceId;
   spotifyError: string | null;
   youtubeError: YouTubeFailure | null;
   youtubeConnected: boolean;

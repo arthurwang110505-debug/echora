@@ -77,6 +77,8 @@ export type MusicSource =
   | 'spotify'
   | 'ytmusic'
   | 'local'
+  /** Audio files the listener added from their own device; the bytes live in this browser only. */
+  | 'upload'
   | 'netease'
   | 'qq'
   | 'kugou';

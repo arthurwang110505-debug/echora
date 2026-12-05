@@ -36,6 +36,8 @@
     "localLoadFailed": "本機音檔載入失敗，請稍後重試或選擇其他展示曲目。",
     "localPlayUnavailable": "本機音檔無法播放，請確認瀏覽器允許播放或稍後再試。",
     "localNoAudioFile": "這首展示曲目沒有可用的音檔。",
+    "uploadLoadFailed": "這個檔案無法播放，瀏覽器可能不支援此格式；可以改用 MP3、M4A 或 WAV。",
+    "uploadMissing": "這首上傳的歌曲已不在這個瀏覽器中，請重新上傳後再播放。",
     "sceneLoadFailed": "{{mode}} 舞台暫時無法載入",
     "sceneFallbackCopy": "已保留目前舞台選擇，不會未經同意切回 Classic。你可以重試，或手動選擇 Classic。",
     "retryScene": "重試 {{mode}}",

@@ -90,6 +90,16 @@ node scripts/google-search-console-verify.mjs file google1a2b3c4d5e6f.html
 
 YouTube Music 使用官方 Data API 讀取私人歌單，歌曲以嵌入播放器播放。官方沒有提供可讓第三方 PWA 讀取個人 YouTube Music 播放狀態的公開 API，因此 Echora 不會依賴 Piped／Invidious 這類不穩定的非官方鏡像。
 
+### 上傳音樂（不需帳號）
+
+除了 YouTube Music、Spotify 與本機展示曲目，`/app` 的來源列還有 **「上傳音樂」**：選擇或拖放裝置上的音檔（MP3、M4A、AAC、FLAC、WAV、OGG、Opus），就能直接在 Echora 舞台播放，也可以用 `/app?source=upload` 直接開啟。
+
+- 檔案只存放在這個瀏覽器的 IndexedDB（`echora-uploads`），**不會傳到任何伺服器**；重新整理或從主畫面重開 PWA 後仍然在。瀏覽器不允許儲存時（例如無痕模式）會提示，歌曲只保留到關閉分頁。
+- 歌名、歌手、專輯與封面會從 ID3v2（MP3）或 FLAC Vorbis comment 讀取；沒有標籤時改用檔名（`01. 歌手 - 歌名.mp3`）。
+- 一起選擇**同檔名**的 `.lrc`／`.ttml`／`.vtt` 就會配對成同步歌詞；之後再補上傳歌詞檔也會依檔名配對。沒有歌詞檔時會照常向 LRCLIB 查詢。
+- 播放走與本機展示相同的 `<audio>` 元件，`blob:` URL 不受 CORS 限制，所以舞台的即時頻譜一樣可用。
+- 在「管理已上傳的歌曲」可以逐首移除或全部清除。
+
 ### YouTube Music OAuth 設定清單
 
 1. 在 [Google Cloud Console](https://console.cloud.google.com/) 建立專案，到「API 和服務 → 媒體庫」**啟用 YouTube Data API v3**（未啟用時可完成 Google 登入，但讀取頻道／歌單會回 403）。

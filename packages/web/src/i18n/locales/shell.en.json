@@ -36,6 +36,8 @@
     "localLoadFailed": "Local audio failed to load. Try again later or pick another showcase track.",
     "localPlayUnavailable": "Local audio couldn't play. Make sure the browser allows playback or try again later.",
     "localNoAudioFile": "This showcase track has no available audio file.",
+    "uploadLoadFailed": "This file couldn't be played. The browser may not support its format - try MP3, M4A or WAV.",
+    "uploadMissing": "This uploaded file is no longer in this browser. Upload it again to play it.",
     "sceneLoadFailed": "The {{mode}} stage couldn't load right now",
     "sceneFallbackCopy": "Your stage selection is kept and won't switch back to Classic without consent. You can retry, or manually choose Classic.",
     "retryScene": "Retry {{mode}}",

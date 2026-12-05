@@ -8,8 +8,9 @@ import { Heart, History, Settings2, User as UserIcon } from 'lucide-react';
 // and is intentionally left out rather than faked.
 
 import type { YouTubeConnectionState } from '../../../store/playerStore';
+import type { SourceId } from '../../../utils/sourceState';
 
-export type AccountSource = 'spotify' | 'ytmusic' | 'local';
+export type AccountSource = SourceId;
 
 export type AccountTabProps = {
   activeSource: AccountSource;
@@ -47,10 +48,10 @@ export default function AccountTab({
   onOpenSettings,
 }: AccountTabProps) {
   const { t } = useTranslation();
-  const sources: AccountSource[] = spotifyAvailable ? ['ytmusic', 'local', 'spotify'] : ['ytmusic', 'local'];
+  const sources: AccountSource[] = spotifyAvailable ? ['ytmusic', 'spotify', 'upload', 'local'] : ['ytmusic', 'upload', 'local'];
 
   const sourceLabel = (source: AccountSource) => (
-    source === 'ytmusic' ? t('panel.sourceYouTube') : source === 'spotify' ? t('panel.sourceSpotify') : t('panel.sourceLocal')
+    source === 'ytmusic' ? t('panel.sourceYouTube') : source === 'spotify' ? t('panel.sourceSpotify') : source === 'upload' ? t('panel.sourceUpload') : t('panel.sourceLocal')
   );
 
   const actionButton = 'h-9 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 text-[11px] font-bold text-slate-200 transition-colors hover:bg-white/10 hover:text-white';

@@ -40,6 +40,7 @@ import { moveSongToEnd, moveSongToNext, removeSongAt, shuffleQueue } from '../co
 import { BACKGROUND_OPTIONS, VISUALIZER_OPTIONS, stepOption } from '../components/player/panel/stageOptions';
 import { useAiThemeGeneration } from '../hooks/useAiThemeGeneration';
 import { usePlayerShortcuts } from '../hooks/usePlayerShortcuts';
+import { isFileAudioSource } from '../utils/sourceState';
 
 const OriginalFoliaVisualizerStage = lazyWithRetry(
   () => import('../components/OriginalFoliaVisualizerStage'),
@@ -466,7 +467,7 @@ export default function Player() {
     duration,
   });
   const queueSources = Array.from(new Set(playlist.map(song => song.source)));
-  const queueLabel = queueSources.length > 1 ? t('player.queueMixed') : queueSources[0] === 'ytmusic' ? t('player.queueYt') : queueSources[0] === 'spotify' ? t('player.queueSpotify') : queueSources[0] === 'local' ? t('player.queueLocal') : t('player.queueCurrent');
+  const queueLabel = queueSources.length > 1 ? t('player.queueMixed') : queueSources[0] === 'ytmusic' ? t('player.queueYt') : queueSources[0] === 'spotify' ? t('player.queueSpotify') : queueSources[0] === 'local' ? t('player.queueLocal') : queueSources[0] === 'upload' ? t('player.queueUpload') : t('player.queueCurrent');
   // Without lyrics the stage is swapped wholesale for the soundscape - cover art, particles,
   // waveform - which means the selected visualizer never mounts at all. That is fine for the scene
   // directors, which would have nothing to draw, but the island is a *readout*: it can say why it
@@ -481,13 +482,14 @@ export default function Player() {
     if (isLoadingLyrics || lyricsStatus === 'loading') return { title: t('player.loadingLyrics'), copy: t('player.loadingLyricsHint') };
     if (currentSong.source === 'ytmusic' && !isPlaying && !youtubeError) return { title: playbackState === 'buffering' || playbackState === 'loading' ? t('player.ytPreparing') : t('player.ytWaiting'), copy: t('player.ytWaitingHint') };
     if (currentSong.source === 'local' && !isPlaying && playbackState === 'loading') return { title: t('player.localReady'), copy: t('player.localReadyHint') };
+    if (currentSong.source === 'upload' && !isPlaying && playbackState === 'loading' && !localError) return { title: t('player.uploadReady'), copy: t('player.uploadReadyHint') };
     if (currentLyrics?.lines?.length) {
       const origin = lyricsOriginLabel(currentLyrics.origin);
       const title = currentLyrics.origin === 'upload' ? t('player.lyricsUploaded') : currentLyrics.origin === 'demo-transcript' ? t('player.lyricsTranscript') : t('player.lyricsAvailable');
       return { title, copy: origin ? t('player.lyricsOriginHint', { origin }) : t('player.lyricsOffsetHint') };
     }
     if (localError) return { title: t('player.localPlaybackError'), copy: localError };
-    return { title: lyricsStatus === 'instrumental' ? t('player.instrumental') : lyricsStatus === 'error' ? t('player.lyricsError') : t('player.noSyncedLyrics'), copy: lyricsStatus === 'error' ? t('player.lyricsErrorHint') : currentSong.source === 'local' ? t('player.localNoLyricsHint') : t('player.noLyricsHint') };
+    return { title: lyricsStatus === 'instrumental' ? t('player.instrumental') : lyricsStatus === 'error' ? t('player.lyricsError') : t('player.noSyncedLyrics'), copy: lyricsStatus === 'error' ? t('player.lyricsErrorHint') : currentSong.source === 'local' ? t('player.localNoLyricsHint') : currentSong.source === 'upload' ? t('player.uploadNoLyricsHint') : t('player.noLyricsHint') };
   })();
 
   return (
@@ -700,7 +702,7 @@ export default function Player() {
           {displayMode === 'stage' && !showTuning && !isChromeHidden && (
             <ImmersiveChrome
               isPlaying={isPlaying}
-              showTransport={currentSong.source === 'ytmusic' || currentSong.source === 'local'}
+              showTransport={currentSong.source === 'ytmusic' || isFileAudioSource(currentSong.source)}
               onPrev={prev}
               onNext={next}
               onPlayPause={handlePlayPause}

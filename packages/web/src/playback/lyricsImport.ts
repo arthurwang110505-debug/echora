@@ -82,3 +82,15 @@ export const writeUploadedLyrics = (song: { source: string; id: string }, lyrics
     // Upload persistence is optional.
   }
 };
+
+export const removeUploadedLyrics = (song: { source: string; id: string }) => {
+  if (typeof window === 'undefined') return;
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(UPLOADED_LYRICS_KEY) || '{}');
+    if (!(songKey(song) in stored)) return;
+    delete stored[songKey(song)];
+    window.localStorage.setItem(UPLOADED_LYRICS_KEY, JSON.stringify(stored));
+  } catch {
+    // Upload persistence is optional.
+  }
+};
