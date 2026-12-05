@@ -113,3 +113,74 @@ describe('LRCLib search selection', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('LRCLib finding songs it has', () => {
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+  it('sends a remastered Spotify title as the song and its real artist', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      urls.push(String(url));
+      return json({ id: 1, name: 'Bohemian Rhapsody', artistName: 'Queen', duration: 354, syncedLyrics: '[00:01.00] Is this the real life' });
+    }));
+
+    const result = await fetchLrcLibLyrics({ trackName: 'Bohemian Rhapsody - Remastered 2011', artistName: 'Queen', duration: 354 });
+
+    const params = new URL(urls[0]!).searchParams;
+    expect(params.get('track_name')).toBe('Bohemian Rhapsody');
+    expect(params.get('artist_name')).toBe('Queen');
+    expect(result?.lines[0]?.fullText).toBe('Is this the real life');
+  });
+
+  it('falls back to a title-only search when LRCLIB spells the artist differently', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      urls.push(String(url));
+      const params = new URL(String(url)).searchParams;
+      if (String(url).includes('/api/get')) return json({}, 404);
+      // Any request that mentions the localized artist finds nothing, as on the live API.
+      if (params.get('artist_name') || params.get('q')?.includes('周杰倫')) return json([]);
+      return json([{ id: 7, name: '告白氣球', artistName: 'Jay Chou', duration: 215, syncedLyrics: '[00:01.00] 塞納河畔' }]);
+    }));
+
+    const result = await fetchLrcLibLyrics({ trackName: '告白氣球', artistName: '周杰倫', duration: 215 });
+
+    expect(result?.lines[0]?.fullText).toBe('塞納河畔');
+    expect(urls.some(url => { const p = new URL(url).searchParams; return p.get('track_name') === '告白氣球' && !p.get('artist_name'); })).toBe(true);
+  });
+
+  it('moves on when one search request fails', async () => {
+    let searches = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).includes('/api/get')) return json({}, 404);
+      searches += 1;
+      if (searches === 1) return json({ message: 'server error' }, 500);
+      return json([{ id: 3, name: '夜に駆ける', artistName: 'YOASOBI', duration: 261, syncedLyrics: '[00:00.00] ok' }]);
+    }));
+
+    const result = await fetchLrcLibLyrics({ trackName: '夜に駆ける', artistName: 'YOASOBI', duration: 261 });
+    expect(result?.lines[0]?.fullText).toBe('ok');
+  });
+
+  it('stops searching once a result is clearly right', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (String(url).includes('/api/get')) return json({}, 404);
+      return json([{ id: 3, name: '夜に駆ける', artistName: 'YOASOBI', duration: 261, syncedLyrics: '[00:00.00] ok' }]);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await fetchLrcLibLyrics({ trackName: '夜に駆ける', artistName: 'YOASOBI', duration: 261 });
+    // The exact-match miss plus the first (fielded) search.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('searches on when the exact match exists but has no lyric text', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).includes('/api/get')) return json({ id: 1, name: '夜に駆ける', artistName: 'YOASOBI', duration: 261, instrumental: false });
+      return json([{ id: 2, name: '夜に駆ける', artistName: 'YOASOBI', duration: 261, syncedLyrics: '[00:00.00] found' }]);
+    }));
+
+    const result = await fetchLrcLibLyrics({ trackName: '夜に駆ける', artistName: 'YOASOBI', duration: 261 });
+    expect(result?.lines[0]?.fullText).toBe('found');
+  });
+});

@@ -20,15 +20,20 @@ import { resolve } from 'node:path';
 const TSC = ['node_modules/typescript/bin/tsc', 'packages/web/node_modules/typescript/bin/tsc']
   .map((path) => resolve(process.cwd(), path))
   .find(existsSync);
-const PROJECT = resolve(process.cwd(), 'packages/web/tsconfig.visualizers.json');
+// tsconfig.sonnet.json is separate only because it relaxes noUnused* for files kept byte-identical
+// to upstream (see the comment in that file); the error handling below is shared.
+const PROJECTS = ['packages/web/tsconfig.visualizers.json', 'packages/web/tsconfig.sonnet.json']
+  .map((path) => resolve(process.cwd(), path));
 
 if (!TSC) {
   console.error('TypeScript is not installed. Run `pnpm install` at the repository root first.');
   process.exit(1);
 }
-if (!existsSync(PROJECT)) {
-  console.error(`Missing ${PROJECT}.`);
-  process.exit(1);
+for (const project of PROJECTS) {
+  if (!existsSync(project)) {
+    console.error(`Missing ${project}.`);
+    process.exit(1);
+  }
 }
 
 /**
@@ -44,16 +49,18 @@ if (!existsSync(PROJECT)) {
  */
 const KNOWN_DEBT = [];
 
-const result = spawnSync(process.execPath, [TSC, '-p', PROJECT, '--noEmit', '--pretty', 'false'], {
-  cwd: resolve(process.cwd(), 'packages/web'),
-  encoding: 'utf8',
-});
-if (result.error) {
-  console.error(result.error);
-  process.exit(1);
+let output = '';
+for (const project of PROJECTS) {
+  const result = spawnSync(process.execPath, [TSC, '-p', project, '--noEmit', '--pretty', 'false'], {
+    cwd: resolve(process.cwd(), 'packages/web'),
+    encoding: 'utf8',
+  });
+  if (result.error) {
+    console.error(result.error);
+    process.exit(1);
+  }
+  output += `${result.stdout ?? ''}${result.stderr ?? ''}\n`;
 }
-
-const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
 const parsed = output
   .split('\n')
   .map((line) => /^(.*?)\((\d+),(\d+)\): error (TS\d+): (.*)$/u.exec(line.trim()))

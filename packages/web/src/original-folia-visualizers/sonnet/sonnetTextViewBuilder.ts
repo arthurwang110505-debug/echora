@@ -1,5 +1,6 @@
 import 'pixi.js/advanced-blend-modes';
 import type { Theme } from '../../types';
+import { resolveGlowColorStrength } from '../colorMix';
 import { buildSonnetGlyphLayout } from './sonnetGlyphLayout';
 import { resolveSonnetSegmentDepth, resolveSonnetSegmentNormalOffset } from './sonnetMotion';
 import { hashSonnetSeed } from './sonnetRandom';
@@ -11,6 +12,7 @@ import { buildSonnetFrameDecor, resolveSonnetFrameDecorSpec, type SonnetFrameDec
 import type { SonnetSemanticSegment } from './types';
 import {
     isSonnetEmphasisRole,
+    measureText,
     type SonnetSegmentRole,
     type SonnetTypographyPlacement,
 } from './sonnetTypographyLayout';
@@ -32,6 +34,8 @@ export interface GlyphGhostView {
 export interface GlyphView {
     display: import('pixi.js').Container;
     halo: import('pixi.js').Text | null;
+    // Lives in the shot's shared aberration layer, not under `display`; the runtime copies the
+    // wrapper's transform onto it each frame.
     caWrapper?: import('pixi.js').Container;
     caCyan?: import('pixi.js').Text;
     caRed?: import('pixi.js').Text;
@@ -87,6 +91,7 @@ interface SonnetTextViewOptions {
     guideLayer: import('pixi.js').Container;
     haloLayer: import('pixi.js').Container;
     textLayer: import('pixi.js').Container;
+    /** Child of `textLayer`, below every glyph wrapper; see sonnetSceneBuilder. */
     caLayer: import('pixi.js').Container;
 }
 
@@ -94,7 +99,8 @@ interface SonnetTextViewOptions {
 // builder measure the exact same (text, fontSpec, size) triples - the layout measures each hero/
 // support box, then `buildSonnetGlyphLayout` measures every glyph of it again - so a second,
 // private, uncached pretext loop here was pure duplicate work on every scene build.
-export { measureText } from './sonnetTypographyLayout';
+// (Echora keeps this; upstream still carries its own uncached copy here.)
+export { measureText };
 
 export const buildSonnetTextView = (
     pixi: PixiModule,
@@ -141,10 +147,17 @@ export const buildSonnetTextView = (
     const blurAmount = Math.abs(zDepth) * fontSize * 0.12;
     const isBlurry = blurAmount > 2;
 
-    const baseDropShadow = options.glowEnabled && !isDecoration ? {
+    const hasGlow = options.glowEnabled && !isDecoration;
+    const glowBlur = Math.max(12, fontSize * 0.18);
+    let glowStrength = 0;
+    if (hasGlow) {
+        const glowRgb = pixi.Color.shared.setValue(glowColor);
+        glowStrength = resolveGlowColorStrength(glowRgb.red * 255, glowRgb.green * 255, glowRgb.blue * 255);
+    }
+    const baseDropShadow = glowStrength > 0 ? {
         color: glowColor,
-        alpha: 0.8,
-        blur: Math.max(12, fontSize * 0.18),
+        alpha: 0.8 * glowStrength,
+        blur: glowBlur,
         distance: 0,
     } : undefined;
 
@@ -156,7 +169,8 @@ export const buildSonnetTextView = (
         stroke: isDecoration ? { color: glowColor, width: Math.max(1, Math.min(8, fontSize * 0.006)) } : undefined,
         align: 'center',
         dropShadow: baseDropShadow,
-        padding: baseDropShadow ? Math.max(20, baseDropShadow.blur * 2.5) : 0,
+        // Keep the glyph bounds stable when only the glow color becomes dark.
+        padding: hasGlow ? Math.max(20, glowBlur * 2.5) : 0,
     });
 
     // Semi-hero echo ghosts: hollow (stroke-only) copies that split along the
@@ -246,7 +260,7 @@ export const buildSonnetTextView = (
         wrapper.position.set(glyph.baseX, glyph.baseY);
         wrapper.alpha = 0;
 
-        // Chromatic Aberration (Dispersion) Effect. Copies live in one shared screen-blended layer.
+        // Chromatic Aberration (Dispersion) Effect
         let caWrapperNode: import('pixi.js').Container | undefined;
         let caCyanNode: import('pixi.js').Text | undefined;
         let caRedNode: import('pixi.js').Text | undefined;

@@ -61,6 +61,11 @@ const NOISE_IN_BRACKETS = [
   /\bshort\s*ver(sion)?\.?\b/i,
   /\bfull\s*ver(sion)?\.?\b/i,
   /^\s*(mv|pv|tv\s*size|short|full)\s*$/i,
+  // Spotify's `Song (feat. Someone)`: the guest performer is not part of the title of record.
+  /^\s*(feat|ft|featuring)\.?\s/i,
+  // `Let It Go (From "Frozen")`, `(From the Motion Picture …)`. Only with a quote or one of these
+  // phrases, so a title that merely starts with "from" inside brackets is left alone.
+  /^\s*from\s+(["“'「『]|the\s+(motion\s+picture|film|movie|series|anime|original|soundtrack))/i,
   /^\s*[「『【]?\s*(official|mv|pv)\s*[」』】]?\s*$/i,
 ];
 
@@ -84,6 +89,53 @@ const NOISE_INLINE = [
   /\s*[-–—]?\s*\bacoustic\s*(ver|version)?\b\.?\s*$/i,
   /\s*[-–—]?\s*\b(tv|short|full)\s*(size|ver|version)\b\.?\s*$/i,
 ];
+
+/**
+ * Version markers that Spotify (and many uploads) attach after a spaced dash:
+ *
+ *   `Bohemian Rhapsody - Remastered 2011`, `Yesterday - Remastered 2009`, `Song - Live at Wembley`,
+ *   `Song - Radio Edit`, `Let It Go - From "Frozen"/Soundtrack Version`.
+ *
+ * Matched against the text *after* the first spaced dash, anchored at its start. Without this,
+ * `splitArtistAndTitle` reads the dash as `Artist - Title` and the query becomes title
+ * "Remastered 2011" by artist "Bohemian Rhapsody" - the real artist is thrown away and LRCLIB
+ * reports no lyrics for a song it has. Remixes are deliberately not here: a remix is a different
+ * recording with its own lyric timing, and LRCLIB lists them under their own names.
+ */
+const VERSION_SUFFIX_MARKERS = [
+  /^(\d{4}\s+)?(digital(ly)?\s+)?re-?master(ed)?\b/i,
+  /^(\d{4}\s+)?(mono|stereo)\b/i,
+  /^live\b/i,
+  /^recorded\s+(at|live)\b/i,
+  /^(radio|single|album|clean|explicit|extended|short|original|edit)(\s+(version|edit|mix|ver\.?))?\s*$/i,
+  /^(\d{4}|single|album|radio|mono|stereo)\s+(version|mix|edit|ver\.?)\b/i,
+  /^(acoustic|demo|unplugged|instrumental|bonus\s*track)\b/i,
+  /^from\s+/i,
+  /^(sped\s*up|slowed)\b/i,
+  /^(feat|ft|featuring)\.?\s/i,
+];
+
+/** True when the part after a spaced dash names a version of the song rather than the song. */
+export const isVersionSuffix = (segment: string): boolean => {
+  const value = segment.trim();
+  return Boolean(value) && VERSION_SUFFIX_MARKERS.some(pattern => pattern.test(value));
+};
+
+/**
+ * Drops a trailing `- <version marker>` (see `VERSION_SUFFIX_MARKERS`), at the first spaced dash
+ * whose remainder is one. `Artist - Song` is left untouched because `Song` is not a version marker.
+ */
+export const stripVersionSuffix = (raw: string): string => {
+  const value = raw.trim();
+  const separator = /\s+[-–—]\s+/g;
+  let match: RegExpExecArray | null;
+  while ((match = separator.exec(value)) !== null) {
+    const head = value.slice(0, match.index).trim();
+    const tail = value.slice(match.index + match[0].length);
+    if (head && isVersionSuffix(tail)) return head;
+  }
+  return value;
+};
 
 /**
  * Decorative quotes around a whole title.
@@ -193,31 +245,74 @@ export interface LyricSearchQuery {
   durationMs?: number;
 }
 
+/** Letters and digits only, lower case: enough to ask "is this the same name". */
+const foldName = (value: string) => value.toLowerCase().replace(/[^\p{Letter}\p{Number}]+/gu, '');
+
+/** Loose "same name" test: equal or one contains the other, after folding. */
+const namesResemble = (left?: string, right?: string): boolean => {
+  const a = foldName(left || '');
+  const b = foldName(right || '');
+  if (!a || !b) return false;
+  return a === b || (Math.min(a.length, b.length) >= 2 && (a.includes(b) || b.includes(a)));
+};
+
 /**
- * Builds the query for one song.
+ * Builds the queries worth trying for one song, best guess first.
  *
- * The order matters: split first (so a title and an artist can be distinguished), then clean each
- * part independently, then fall back to the uncleaned value if cleaning emptied a field. A query of
- * `""` is worse than a query of `"【】"`, because the first returns nothing for certain.
+ * The order matters: version suffixes and packaging go first (so `Song - Remastered 2011` is never
+ * mistaken for `Artist - Title`), then the dash split, then each part is cleaned again. When a
+ * dash split happened and the song also has an artist of its own, both readings are returned: a
+ * YouTube `Artist - Song` upload under a label channel needs the split, while a Spotify title with a
+ * dash the markers do not know needs the opposite. Search scoring then decides; the caller tries
+ * them in order. A query of `""` is worse than a query of `"【】"`, because the first returns
+ * nothing for certain, so a field emptied by cleaning falls back to the uncleaned value.
  */
-export const buildLyricSearchQuery = (input: LyricSearchInput): LyricSearchQuery => {
+export const buildLyricSearchQueries = (input: LyricSearchInput): LyricSearchQuery[] => {
   const rawTitle = (input.title || '').trim();
   const rawArtist = (input.artist || '').trim();
+  const cleanedArtist = cleanSongTitle(rawArtist) || undefined;
 
-  // Order matters, and getting it wrong is invisible: `YOASOBI「夜に駆ける」(Official Music Video)`
-  // only matches the quoted `Channel「Song」` form once the trailing segment is gone, and cleaning
-  // cannot remove it while the string still ends in `」`. So the packaging is cleared first, the
-  // split happens on the cleaner string, and each part is cleaned again afterwards.
-  const outerCleaned = cleanSongTitle(rawTitle);
-  const split = splitArtistAndTitle(outerCleaned.length >= 2 ? outerCleaned : rawTitle);
-  let title = cleanSongTitle(split.title);
-  // The channel name is only useful as an artist when the title did not already provide one.
-  let artist: string | undefined = split.artist ? cleanSongTitle(split.artist) : cleanSongTitle(rawArtist);
+  // `YOASOBI「夜に駆ける」(Official Music Video)` only matches the quoted `Channel「Song」` form once
+  // the trailing segment is gone, and cleaning cannot remove it while the string still ends in `」`.
+  // So the packaging is cleared first, the split happens on the cleaner string, and each part is
+  // cleaned again afterwards.
+  const outerCleaned = stripVersionSuffix(cleanSongTitle(rawTitle));
+  const unsplitTitle = outerCleaned.length >= 2 ? outerCleaned : rawTitle;
+  const split = splitArtistAndTitle(unsplitTitle);
 
-  if (!title) title = rawTitle || rawArtist;
-  if (!artist) artist = undefined;
-  // A channel name that merely repeats the title adds nothing and can confuse a matcher.
-  if (artist && title && artist.toLowerCase() === title.toLowerCase()) artist = undefined;
+  const finish = (title: string, artist: string | undefined): LyricSearchQuery => {
+    let cleanedTitle = stripVersionSuffix(cleanSongTitle(title));
+    if (!cleanedTitle) cleanedTitle = rawTitle || rawArtist;
+    let finalArtist = artist || undefined;
+    // A channel name that merely repeats the title adds nothing and can confuse a matcher.
+    if (finalArtist && cleanedTitle && finalArtist.toLowerCase() === cleanedTitle.toLowerCase()) finalArtist = undefined;
+    return { title: cleanedTitle, artist: finalArtist, durationMs: input.durationMs };
+  };
 
-  return { title, artist, durationMs: input.durationMs };
+  const queries: LyricSearchQuery[] = [];
+  if (split.artist) {
+    const splitQuery = finish(split.title, cleanSongTitle(split.artist) || undefined);
+    const unsplitQuery = finish(unsplitTitle, cleanedArtist);
+    // The song's own artist naming the *right* half means the left half is the title, the reverse
+    // of the usual YouTube shape - try the unsplit reading first then.
+    const artistNamesRight = namesResemble(cleanedArtist, split.title) && !namesResemble(cleanedArtist, split.artist);
+    queries.push(...(artistNamesRight ? [unsplitQuery, splitQuery] : [splitQuery]));
+    if (!artistNamesRight && cleanedArtist && !namesResemble(cleanedArtist, split.artist)) queries.push(unsplitQuery);
+  } else {
+    queries.push(finish(split.title, cleanedArtist));
+  }
+
+  // Distinct queries only: the alternatives are often identical after cleaning.
+  const seen = new Set<string>();
+  return queries.filter(query => {
+    const key = `${query.title}\u0000${query.artist ?? ''}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 };
+
+/** The single best-guess query for one song (the first of `buildLyricSearchQueries`). */
+export const buildLyricSearchQuery = (input: LyricSearchInput): LyricSearchQuery => (
+  buildLyricSearchQueries(input)[0]!
+);

@@ -28,17 +28,19 @@ describe('loadPixi', () => {
         expect(pixi.GlProgram.defaultOptions.preferredFragmentPrecision).toBe('highp');
     });
 
-    it('leaves the filter system alone on a pixi version the shim was not written for', async () => {
+    it('installs the filter-pool shim once, and a second install changes nothing', async () => {
         const pixi = await loadPixi();
         const prototype = pixi.FilterSystem.prototype as unknown as { destroy: unknown };
+        // loadPixi has already run the shim: on 8.21.0 it patched the prototype, on any other
+        // version it returned at once. Either way, installing again must be a no-op.
         const before = prototype.destroy;
         installPixiFilterPoolCompat(pixi);
-        // `VERSION` is typed as a build-time placeholder, so compare it as a plain string.
+        expect(prototype.destroy).toBe(before);
+        // `VERSION` is typed as a build-time placeholder, so compare it as a plain string. Echora
+        // pins pixi ~8.21.0 together with the Sonnet sync, so the shim is live; its behaviour is
+        // covered by pixiFilterPoolCompat.test.ts.
         if ((pixi.VERSION as string) === '8.21.0') {
-            expect(prototype.destroy).not.toBe(before);
-        } else {
-            // Echora resolves pixi ^8.14 (8.19 at the time of writing): nothing may be patched.
-            expect(prototype.destroy).toBe(before);
+            expect(String(prototype.destroy)).toContain('_globalFilterBindGroup');
         }
     });
 });

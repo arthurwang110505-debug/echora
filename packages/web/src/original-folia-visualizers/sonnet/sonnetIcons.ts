@@ -9,10 +9,21 @@ import { loadLucideIcon, resolveLucideIconNames } from '../../utils/lucideIconRe
 // do `import * as LucideIcons`, which put all ~2,000 icons (878 kB) into a chunk every Sonnet
 // visitor downloaded to rasterise the two or three icons their theme names.
 
+const SONNET_FALLBACK_ICON = 'Flower';
+
 export const resolveSonnetIconNames = (names: string[] | undefined): string[] => {
     const resolved = resolveLucideIconNames(names);
-    return resolved.length > 0 ? resolved : ['Flower'];
+    return resolved.length > 0 ? resolved : [SONNET_FALLBACK_ICON];
 };
+
+/**
+ * The theme's usable icons, or the Lucide flower when none is (upstream's name for the same step).
+ * Async to match upstream's signature: Echora's resolver answers names synchronously and loads each
+ * icon component inside `buildSonnetIconDataUrl` instead.
+ */
+export const loadSonnetIconNames = async (names: string[] | undefined): Promise<string[]> => (
+    resolveSonnetIconNames(names)
+);
 
 // Spreads icon particles through the scene while guaranteeing every available theme icon is used.
 export const buildSonnetIconParticleIndices = (
