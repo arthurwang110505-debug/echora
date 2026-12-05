@@ -1,0 +1,21 @@
+{
+  // Type gate for the Sonnet (商籁) port, run by scripts/check-visualizer-types.mjs next to
+  // tsconfig.visualizers.json.
+  //
+  // Sonnet is kept as close to upstream Folia as possible (see docs/sonnet-upstream-sync.zh-TW.md)
+  // so that the next sync is a diff, not a merge. Upstream does not build with noUnusedLocals /
+  // noUnusedParameters, and about twenty untouched upstream files carry unused `seed` parameters and
+  // helper imports. Those two flags are relaxed here instead of editing files that are otherwise
+  // byte-identical to upstream; every other strict check still applies.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noUnusedLocals": false,
+    "noUnusedParameters": false
+  },
+  "include": [
+    "src/vite-env.d.ts",
+    "src/original-folia-visualizers/sonnet/**/*.ts",
+    "src/original-folia-visualizers/sonnet/**/*.tsx"
+  ],
+  "exclude": []
+}

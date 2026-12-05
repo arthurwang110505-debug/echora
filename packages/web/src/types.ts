@@ -523,6 +523,12 @@ export const DEFAULT_PENDOLO_TUNING: PendoloTuning = {
 
 export type SonnetOuterFrameMode = 'none' | 'frame' | 'full';
 
+/**
+ * Whether a Pixi lyric canvas multisamples (upstream Folia #929). Echora has no global render-quality
+ * setting, so its renderers always run 'auto': the style's own default.
+ */
+export type LyricAntialias = 'auto' | 'on' | 'off';
+
 export type LumiereRenderQuality = 'full' | 'balanced' | 'low';
 
 export interface LumiereTuning {

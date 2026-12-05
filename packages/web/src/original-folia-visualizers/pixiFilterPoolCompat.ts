@@ -1,22 +1,29 @@
 import type { BindGroup, Texture } from 'pixi.js';
 
 // Ported from Project Folia (AGPL-3.0) — https://github.com/chthollyphile/folia-major
-// Upstream: src/components/visualizer/pixiFilterPoolCompat.ts
+// Upstream: src/components/visualizer/pixi/pixiFilterPoolCompat.ts (a82d000d)
 //
-// Pixi 8.21.0 prunes screen-sized textures while FilterSystem still binds the last pass.
-// Remove this version-gated shim once the dependency includes the upstream fix:
-// https://github.com/pixijs/pixijs/pull/12259
+// Echora pins pixi ~8.21.0 since the Sonnet upstream sync (the same version upstream Folia runs, which
+// pixiWebGLContext.ts and pixiProgramLinks.ts are written against), so this shim is live. The failure
+// it prevents is silent (a filter pass reading a texture the pool has already returned).
 //
-// Echora asks for pixi ^8.14 (8.19.0 resolved), so the gate below returns immediately and this file costs two comparisons
-// per renderer construction. It is kept next to the loader on purpose: the failure it prevents is
-// silent (a filter pass reading a texture the pool has already returned), and deleting it means a
-// future bump to 8.21 reintroduces the bug with nothing to catch it.
+// src/components/visualizer/pixi/pixiFilterPoolCompat.ts
+// Pixi 8.21.0 prunes screen-sized textures while FilterSystem still references the last pass:
+// its bind group keeps the texture bound, and a reused filter stack entry keeps it as input.
+// Remove this version-gated shim once the dependency includes both upstream fixes:
+// https://github.com/pixijs/pixijs/pull/12259 (bind group, after 8.22.0)
+// https://github.com/pixijs/pixijs/pull/12257 (stack entry, in 8.22.0)
 type PixiModule = typeof import('pixi.js');
+const PATCHED = Symbol.for('folia.pixi821FilterPoolCompat');
 
 interface FilterSystemCompat {
     _globalFilterBindGroup: BindGroup;
+    _filterStack: { inputTexture: Texture | null }[];
+    _filterStackIndex: number;
     init?: () => void;
+    push: (instruction: unknown) => void;
     destroy: () => void;
+    [PATCHED]?: boolean;
 }
 
 interface TexturePoolCompat {
@@ -26,15 +33,12 @@ interface TexturePoolCompat {
     returnTexture: (texture: Texture, resetStyle?: boolean) => void;
 }
 
-/** Prototypes are already patched once per page; a WeakSet keeps that off the object itself. */
-const patchedPrototypes = new WeakSet<object>();
-
 /** Unbind all live renderers before the shared pool destroys textures; keep normal draws unchanged. */
 export const installPixiFilterPoolCompat = (pixi: PixiModule) => {
     if ((pixi.VERSION as string) !== '8.21.0') return;
     const prototype = pixi.FilterSystem.prototype as unknown as FilterSystemCompat;
-    if (patchedPrototypes.has(prototype)) return;
-    patchedPrototypes.add(prototype);
+    if (prototype[PATCHED]) return;
+    prototype[PATCHED] = true;
 
     const groups = new Set<BindGroup>();
     const pool = pixi.TexturePool as unknown as TexturePoolCompat;
@@ -58,6 +62,16 @@ export const installPixiFilterPoolCompat = (pixi: PixiModule) => {
         groups.delete(this._globalFilterBindGroup);
         this._globalFilterBindGroup.destroy();
         destroy.call(this);
+    };
+    // push() claims its stack entry before looking up the enclosing filter's resolution, so for a
+    // nested filter the lookup reads that entry's input from an earlier frame - already returned,
+    // and destroyed if a resize pruned its bucket since. The value only feeds a global frame
+    // nothing reads; clearing the stale input makes the lookup fall back to the root resolution.
+    const push = prototype.push;
+    prototype.push = function (instruction) {
+        const entry = this._filterStack[this._filterStackIndex];
+        if (entry) entry.inputTexture = null;
+        push.call(this, instruction);
     };
 
     // Resize, renderer destruction and clear() all discard idle textures through this method.

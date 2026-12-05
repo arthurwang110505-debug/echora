@@ -7,29 +7,29 @@ import { getLineRenderEndTime } from '../../utils/lyrics/renderHints';
 import type { VisualizerSharedProps } from '../definition';
 import { useVisualizerPixiHost } from '../pixiRuntimeHost';
 import { useVisualizerRuntime } from '../runtime';
+import { useVisualizerSongCommit } from '../songHandover';
 import { resolveSubtitleFontSizes } from '../subtitleFontSizes';
 import VisualizerShell from '../VisualizerShell';
 import VisualizerSubtitleOverlay from '../VisualizerSubtitleOverlay';
-import type { SonnetPixiRuntime, SonnetSongMetadata } from './createSonnetPixiRuntime';
-import type { SonnetProgram } from './types';
+import type {
+    SonnetPixiRuntime,
+    SonnetSongContext,
+    SonnetSongMetadata,
+} from './createSonnetPixiRuntime';
 import { compileSonnetProgram } from './sonnetProgram';
 import { resolveCompactSonnetTuning, useLatchedStageTier, useStagePerformanceProfile } from '../../utils/stagePerformance';
 
 // src/components/visualizer/sonnet/VisualizerSonnet.tsx
 // Mounts the lazily loaded Pixi director while React retains shell and subtitle responsibilities.
+//
+// Synced with Folia upstream a82d000d: the song on screen comes from `useVisualizerSongCommit`, and a
+// track change is handed to the live runtime (`swapSong`: a theme-coloured cover dissolve) instead of
+// rebuilding WebGL. Echora keeps its adaptive performance tier and applies the font scale, static
+// mode and transparent background in place (see createSonnetPixiRuntime.ts for the full list).
 const EMPTY_SONNET_LINES: Line[] = [];
 
-/**
- * Everything the renderer needs from the song on screen, as one object whose identity changes when
- * any of it does. The tuning is not here: it moves on every pointer move of a slider and belongs to
- * the live-update path, not to a handover.
- */
-type SonnetSongContext = {
-    program: SonnetProgram;
-    theme: VisualizerSharedProps['theme'];
-    lyricsFontScale: number;
-    staticMode: boolean;
-};
+/** No mods in Echora: every Folium tunable reads as 1, the built-in look. */
+const NO_SONNET_MODULATION: Record<string, number> = {};
 
 const VisualizerSonnet: React.FC<VisualizerSharedProps> = (props) => {
     const {
@@ -55,8 +55,10 @@ const VisualizerSonnet: React.FC<VisualizerSharedProps> = (props) => {
         subtitleFontScale,
         subtitleOverlayOpacity,
         subtitleOverlayBackground,
+        background,
         sonnetTuning = DEFAULT_SONNET_TUNING,
     } = props;
+    const transparentBackground = background?.transparent ?? false;
     const { t } = useTranslation();
     const performanceProfile = useStagePerformanceProfile(paused);
     const performanceTier = performanceProfile.tier;
@@ -68,6 +70,11 @@ const VisualizerSonnet: React.FC<VisualizerSharedProps> = (props) => {
         () => resolveCompactSonnetTuning(sonnetTuning, structuralTier),
         [structuralTier, sonnetTuning],
     );
+    // Upstream's 'auto' antialiasing: with post-processing the scene is drawn into the filter's own
+    // multisampled target, so the canvas does without MSAA. Echora has no global render-quality
+    // setting (#929), so the mode is always 'auto' and the render scale always 1.
+    const antialiasMode = 'auto' as const;
+    const antialias = !effectiveSonnetTuning.postProcessEnabled;
     const hostRef = useRef<HTMLDivElement>(null);
     const pausedRef = useRef(paused);
     pausedRef.current = paused;
@@ -84,38 +91,21 @@ const VisualizerSonnet: React.FC<VisualizerSharedProps> = (props) => {
     const [runtimeFailed, setRuntimeFailed] = useState(false);
     const performanceTierRef = useRef(performanceTier);
     performanceTierRef.current = performanceTier;
-    const [isInstrumental, setIsInstrumental] = useState(false);
-    const lyricsSig = lines.length === 0 ? '' : `${lines.length}|${lines[0]?.fullText ?? ''}`;
-    const seedRef = useRef(seed);
+    const layoutInputs = { lyricsFontScale, staticMode, transparentBackground };
+    const layoutInputsRef = useRef(layoutInputs);
+    layoutInputsRef.current = layoutInputs;
 
-    useEffect(() => {
-        if (lyricsSig !== '') {
-            setIsInstrumental(false);
-            seedRef.current = seed;
-            return undefined;
-        }
-        if (seed !== seedRef.current) {
-            setIsInstrumental(false);
-            seedRef.current = seed;
-        }
-        if (paused) return undefined;
-
-        let raf = 0;
-        let sawReset = false;
-        const startWall = performance.now();
-        const watch = () => {
-            const t = currentTime.get();
-            const capped = performance.now() - startWall >= 3000;
-            if (!sawReset && t < 1) sawReset = true;
-            if ((sawReset && t >= 2) || capped) {
-                setIsInstrumental(true);
-                return;
-            }
-            raf = requestAnimationFrame(watch);
-        };
-        raf = requestAnimationFrame(watch);
-        return () => cancelAnimationFrame(raf);
-    }, [seed, lyricsSig, currentTime, paused]);
+    // The song actually on screen. It lags the props across a switch so the scene is never
+    // rebuilt against lyrics that have not arrived yet - see songHandover.ts.
+    const committedSong = useVisualizerSongCommit({
+        seed,
+        lines,
+        currentTime,
+        readyGraceMs: 3000,
+    });
+    const committedSeed = committedSong.seed;
+    const committedLines = committedSong.lines;
+    const isInstrumental = committedSong.isInstrumental;
 
     const virtualLines = useMemo(() => {
         if (!isInstrumental) return EMPTY_SONNET_LINES;
@@ -133,10 +123,12 @@ const VisualizerSonnet: React.FC<VisualizerSharedProps> = (props) => {
         return generated;
     }, [isInstrumental]);
 
-    const programLines = showText ? (lines.length > 0 ? lines : virtualLines) : EMPTY_SONNET_LINES;
+    const programLines = showText
+        ? (committedLines.length > 0 ? committedLines : virtualLines)
+        : EMPTY_SONNET_LINES;
     const program = useMemo(
-        () => compileSonnetProgram(programLines, seed),
-        [programLines, seed],
+        () => compileSonnetProgram(programLines, committedSeed),
+        [programLines, committedSeed],
     );
     const { activeLine, recentCompletedLine, nextLines } = useVisualizerRuntime({
         currentTime,
@@ -145,41 +137,42 @@ const VisualizerSonnet: React.FC<VisualizerSharedProps> = (props) => {
         getLineEndTime: getLineRenderEndTime,
     });
 
-    // Song-scoped inputs as one object, so a track change is a single identity change. The
-    // tuning is deliberately *not* in here: it moves on every pointer move of a slider, and it is
-    // pushed into the live runtime by the effect below instead of going through a handover.
+    // Song-scoped inputs, kept as one object so a track change is a single identity change.
     const songContext = useMemo<SonnetSongContext>(
-        () => ({ program, theme, lyricsFontScale, staticMode }),
-        [program, theme, lyricsFontScale, staticMode],
+        () => ({ seed: committedSeed, program, theme }),
+        [committedSeed, program, theme],
     );
-    const songContextRef = useRef(songContext);
-    songContextRef.current = songContext;
     const tuningRef = useRef(effectiveSonnetTuning);
     tuningRef.current = effectiveSonnetTuning;
 
-    // Mount-once lifecycle: the runtime is built once and every song-scoped change (a new track, a
-    // theme switch, the font scale) is applied to the live renderer. Listing the song in the create
-    // effect's dependencies is what used to destroy and re-create the whole WebGL context - a blank
-    // frame for the length of the async build - on every track change.
     const runtimeRef = useVisualizerPixiHost<SonnetPixiRuntime, SonnetSongContext>({
         hostRef,
         label: 'Sonnet',
-        // Only inputs that genuinely require a new WebGL context and texture pool.
-        rebuildKey: [audioBands, audioPower, currentTime],
+        // Only inputs that genuinely need a new WebGL context. The song is handed to the live
+        // runtime instead - see SonnetPixiRuntime.swapSong. Of the tuning, only whether the canvas
+        // is antialiased (post-processing decides that); everything else goes through setTuning /
+        // setLayoutInputs / setPerformanceTier on the live context.
+        rebuildKey: [audioBands, audioPower, currentTime, antialias],
         song: songContext,
         create: async (host, song, signal) => {
             const { SonnetPixiRuntime: Runtime } = await import('./createSonnetPixiRuntime');
             const metadata = latestSongMetadataRef.current;
-            return Runtime.create({
+            const layout = layoutInputsRef.current;
+            const runtime = await Runtime.create({
                 host,
+                songSeed: song.seed,
                 program: song.program,
                 theme: song.theme,
                 tuning: tuningRef.current,
+                antialias,
+                antialiasMode,
+                smartBeatEnabled: false,
                 currentTime,
                 audioPower,
                 audioBands,
-                lyricsFontScale: song.lyricsFontScale,
-                staticMode: song.staticMode,
+                lyricsFontScale: layout.lyricsFontScale,
+                staticMode: layout.staticMode,
+                transparentBackground: layout.transparentBackground,
                 paused: pausedRef.current,
                 // Keep the complete Sonnet composition on touch viewports;
                 // compact mode only reduces renderer work and effect quality.
@@ -188,24 +181,29 @@ const VisualizerSonnet: React.FC<VisualizerSharedProps> = (props) => {
                 songArtist: metadata.artist,
                 songAlbum: metadata.album,
                 signal,
+                modulation: NO_SONNET_MODULATION,
             });
-        },
-        swap: (runtime, song) => {
-            // Partial patch: the runtime keeps whatever this call does not mention, and ignores a
-            // call that changes nothing. The tuning rides along so a combined change stays one
-            // update rather than being applied twice in the same commit.
-            runtime.setSceneInputs({ ...song, tuning: tuningRef.current });
+            // Anything that moved while Pixi was importing or initializing.
             runtime.setSongMetadata(latestSongMetadataRef.current);
+            runtime.setTuning(tuningRef.current);
+            runtime.setLayoutInputs(layoutInputsRef.current);
+            runtime.setPerformanceTier(performanceTierRef.current);
+            runtime.setPaused(pausedRef.current);
+            return runtime;
         },
+        swap: (runtime, song, signal) => runtime.swapSong(song, signal),
         destroy: runtime => runtime.destroy(),
         onFailedChange: setRuntimeFailed,
     });
 
-    // Hot updates: the runtime keeps rendering on the same canvas while the tuning moves underneath
-    // it. The song-scoped inputs arrive through the host's `swap` above.
+    // Hot updates: the runtime keeps rendering on the same canvas while these move underneath it.
     useEffect(() => {
-        runtimeRef.current?.setSceneInputs({ ...songContextRef.current, tuning: effectiveSonnetTuning });
+        runtimeRef.current?.setTuning(effectiveSonnetTuning);
     }, [effectiveSonnetTuning]);
+
+    useEffect(() => {
+        runtimeRef.current?.setLayoutInputs({ lyricsFontScale, staticMode, transparentBackground });
+    }, [lyricsFontScale, staticMode, transparentBackground]);
 
     useEffect(() => {
         runtimeRef.current?.setPerformanceTier(performanceTier);

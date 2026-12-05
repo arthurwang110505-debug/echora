@@ -15,7 +15,7 @@ Modes copied from the original project:
 - monet / 鏡台
 - cappella / 心象
 - pendolo / 云階
-- sonnet / 詩篇
+- sonnet / 詩篇 — synced to upstream `a82d000d` with Echora's own runtime changes on top; see `docs/sonnet-upstream-sync.zh-TW.md`
 - claddagh / 齒輪
 - diorama / 舞台
 - tilt / 傾斜

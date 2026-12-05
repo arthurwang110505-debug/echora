@@ -158,3 +158,16 @@ export const mixColors = (
     alpha,
   );
 };
+
+/**
+ * Suppress dark, muddy halos; fade in over midtones so animated RGB (0–255) does not pop.
+ * Gated on HSV value (the brightest channel), not luma: saturated keyword colours such as red
+ * #ef4444 or blue #2563eb have low luma but still glow cleanly, while near-black navy stays dark.
+ *
+ * Ported from Folia upstream (cf35dc65, src/utils/colorMix.ts); Sonnet's glyph glow reads it.
+ */
+export const resolveGlowColorStrength = (r: number, g: number, b: number): number => {
+  const value = Math.max(r, g, b);
+  const progress = clamp((value - 110) / 50, 0, 1);
+  return progress * progress * (3 - 2 * progress);
+};
