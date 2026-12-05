@@ -17,10 +17,16 @@ import { setPlaybackClockElement } from '../playback/playbackClock';
 import { derivePlaybackVolume } from '../playback/volumeState';
 import { recordDiagnostic } from '../lib/diagnostics';
 import { usePlayerStore } from '../store/playerStore';
+import { isFileAudioSource } from '../utils/sourceState';
 
 const getDuration = (audio: HTMLAudioElement) => (
   Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : undefined
 );
+
+/** Upload failures get their own copy: "pick another showcase track" is no help for your own file. */
+const isUploadPlaying = () => usePlayerStore.getState().currentSong?.source === 'upload';
+const loadFailedMessage = () => i18n.t(isUploadPlaying() ? 'player.uploadLoadFailed' : 'player.localLoadFailed');
+const playUnavailableMessage = () => i18n.t('player.localPlayUnavailable');
 
 const directDecision = (reason: AudioRoutingDecision['reason']): AudioRoutingDecision => ({
   mode: 'direct',
@@ -132,12 +138,12 @@ export default function LocalAudioController() {
       void configureSource(url, false).then(() => {
         const store = usePlayerStore.getState();
         if (store.isPlaying) {
-          audio.play().catch(() => store.setLocalPlaybackError(i18n.t('player.localPlayUnavailable')));
+          audio.play().catch(() => store.setLocalPlaybackError(playUnavailableMessage()));
         }
       });
       return;
     }
-    usePlayerStore.getState().setLocalPlaybackError(i18n.t('player.localLoadFailed'));
+    usePlayerStore.getState().setLocalPlaybackError(loadFailedMessage());
   }, [configureSource]);
 
   useEffect(() => {
@@ -260,7 +266,7 @@ export default function LocalAudioController() {
         if (playPromise && typeof playPromise.then === 'function') {
           void playPromise.then(() => {
             if (!audio.paused) usePlayerStore.getState().setLocalPlaybackState('playing', true);
-          }).catch(() => usePlayerStore.getState().setLocalPlaybackError(i18n.t('player.localPlayUnavailable')));
+          }).catch(() => usePlayerStore.getState().setLocalPlaybackError(playUnavailableMessage()));
         } else if (!audio.paused) {
           usePlayerStore.getState().setLocalPlaybackState('playing', true);
         }
@@ -271,7 +277,7 @@ export default function LocalAudioController() {
     if (localCommand.action === 'load') {
       const audioUrl = localCommand.url || '';
       if (!audioUrl) {
-        usePlayerStore.getState().setLocalPlaybackError(i18n.t('player.localNoAudioFile'));
+        usePlayerStore.getState().setLocalPlaybackError(i18n.t(isUploadPlaying() ? 'player.uploadMissing' : 'player.localNoAudioFile'));
         return;
       }
       // Load order is deliberate: routing first, then `src`, then play.
@@ -302,7 +308,7 @@ export default function LocalAudioController() {
 
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio || currentSong?.source !== 'local' || audio.paused || audio.ended || isPlaying) return;
+    if (!audio || !isFileAudioSource(currentSong?.source) || audio.paused || audio.ended || isPlaying) return;
     // Never claim "playing" from the element alone: with a blocked context the element
     // really does run while the graph outputs nothing, and that is exactly the state a
     // silent stage hides behind.
@@ -314,7 +320,7 @@ export default function LocalAudioController() {
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    if (!currentSong || currentSong.source !== 'local' || !currentSong.audioUrl) {
+    if (!currentSong || !isFileAudioSource(currentSong.source) || !currentSong.audioUrl) {
       loadTokenRef.current += 1;
       configuredSrcRef.current = null;
       routingRef.current = null;

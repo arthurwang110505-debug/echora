@@ -30,7 +30,13 @@ const BUDGETS = [
   // Measured effect of the split: 394.5 → 325.0 kB, i.e. the shell is 69.5 kB lighter. New page
   // copy belongs in `i18n/locales/<bundle>.*.json`, and `src/i18n/localeBundles.test.ts` fails if
   // a route references a key no bundle it loads carries.
-  { prefix: 'index-', name: 'app shell (index)', maxKb: 165 },
+  //
+  // 165 → 168 (upload source): the shell's player store and <audio> controller now also play the
+  // listener's uploaded files - the play/pause/seek routing, the blob-URL lookup and two error
+  // strings, measured at +2.6 kB (164.0 → 166.6 kB). Everything heavy (IndexedDB, ID3/FLAC tag
+  // parsing, lyric pairing, the player sync) is in the lazily loaded `uploadedTracksEngine` chunk,
+  // which is only fetched once someone uses uploads.
+  { prefix: 'index-', name: 'app shell (index)', maxKb: 168 },
   { prefix: 'react-vendor-', name: 'react-vendor', maxKb: 500 },
   { prefix: 'vite-helper-', name: 'vite-helper', maxKb: 5 },
   { prefix: 'three-runtime-', name: 'three-runtime', maxKb: 950 },

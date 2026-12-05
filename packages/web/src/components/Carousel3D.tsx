@@ -100,7 +100,7 @@ const CarouselItem: React.FC<CarouselItemProps> = ({
         <div className={`absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/10 transition-opacity ${isActive ? 'opacity-45' : 'opacity-35 group-hover:opacity-25'}`} />
 
         <span className="absolute top-3 left-3 px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider bg-black/40 backdrop-blur-md text-white border border-white/10">
-          {item.source === 'ytmusic' ? 'YT MUSIC' : item.source === 'local' ? t('appHome.localBadge') : 'SPOTIFY'}
+          {item.source === 'ytmusic' ? 'YT MUSIC' : item.source === 'local' ? t('appHome.localBadge') : item.source === 'upload' ? t('appHome.uploadBadge') : 'SPOTIFY'}
         </span>
 
         {isActive && (

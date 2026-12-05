@@ -214,3 +214,21 @@ describe('AppHome Spotify search and playlist links', () => {
     expect(markup).not.toContain('夜に駆ける');
   });
 });
+
+describe('AppHome upload source', () => {
+  it('offers an upload tab and shows the upload panel when selected', () => {
+    Object.assign(mocks.player, { activeSource: 'upload', youtubeConnected: false, spotifySearchResults: [], playlist: [] });
+
+    // Static rendering reads the upload store's initial (not yet hydrated) state.
+    const markup = renderToStaticMarkup(<AppHome />);
+
+    expect(markup).toContain('aria-label="切換來源至 上傳音樂" aria-pressed="true"');
+    expect(markup).toContain('data-testid="upload-music-input"');
+    expect(markup).toContain('accept="audio/*');
+    expect(markup).toContain('不會傳到任何伺服器');
+    expect(markup).toContain('已上傳的歌曲');
+    expect(markup).toContain('正在載入你上傳的音樂');
+    // The demo catalogue stays on its own tab.
+    expect(markup).not.toContain('Dancing in the Stardust');
+  });
+});

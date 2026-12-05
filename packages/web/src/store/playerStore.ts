@@ -29,6 +29,9 @@ import type { YouTubeFailure } from '../lib/youtubeFailure';
 import { isYouTubeVideo } from '../utils/youtubePlayback';
 import { IDLE_MEDIA_COMMAND, nextMediaCommand, type MediaCommand } from '../playback/mediaCommand';
 import { parseUploadedLyrics, readUploadedLyrics, writeUploadedLyrics } from '../playback/lyricsImport';
+import { getUploadedSong, resolveUploadedSong, stripUploadUrls, useUploadedTracksStore } from './uploadedTracks';
+import { isFileAudioSource, sourceIdForSong, type SourceId } from '../utils/sourceState';
+import i18n from '../i18n';
 import {
   DEFAULT_PLAYBACK_VOLUME,
   applyMuteToggle,
@@ -43,11 +46,19 @@ const PLAYBACK_SNAPSHOT_STORAGE_KEY = 'echora.playback-snapshot';
 const MAX_RECENT_SONGS = 12;
 const LOCAL_DEMO_SONG_BY_ID = new Map(LOCAL_DEMO_SONGS.map(song => [song.id, song]));
 
+// Persisted songs are refreshed on read: demo rows pick up the current artwork, and uploads drop the
+// blob URLs that died with the previous document (uploadedTracks.ts hands out fresh ones).
 const refreshLocalDemoArtwork = (song: Song): Song => (
-  song.source === 'local' ? LOCAL_DEMO_SONG_BY_ID.get(song.id) || song : song
+  song.source === 'local' ? LOCAL_DEMO_SONG_BY_ID.get(song.id) || song : stripUploadUrls(song)
 );
 
 const refreshLocalDemoArtworkList = (songs: Song[]): Song[] => songs.map(refreshLocalDemoArtwork);
+
+const replaceSongInList = (songs: Song[], song: Song): Song[] => (
+  songs.some(item => item.source === song.source && item.id === song.id)
+    ? songs.map(item => (item.source === song.source && item.id === song.id ? song : item))
+    : songs
+);
 
 type PlaybackState = 'idle' | 'loading' | 'playing' | 'paused' | 'buffering' | 'ended' | 'error';
 export type YouTubeConnectionState = 'disconnected' | 'authorizing' | 'syncing' | 'synced' | 'expired' | 'error';
@@ -264,7 +275,7 @@ interface PlayerState {
   isSyncingLibrary: boolean;
   libraryError: YouTubeFailure | null;
   lastLibrarySyncAt: number | null;
-  activeSource: 'spotify' | 'ytmusic' | 'local';
+  activeSource: SourceId;
   localError: string | null;
   localCommand: MediaCommand;
   youtubeCommand: MediaCommand;
@@ -286,7 +297,7 @@ interface PlayerState {
   setQueue: (playlist: Song[], currentIndex: number) => void;
   setLoopMode: (mode: 'off' | 'list' | 'single') => void;
   setDisplayMode: (mode: DisplayMode) => void;
-  setActiveSource: (source: 'spotify' | 'ytmusic' | 'local') => void;
+  setActiveSource: (source: SourceId) => void;
   setLocalPlaybackState: (playbackState: PlaybackState, isPlaying: boolean) => void;
   setLocalTime: (currentTime: number, duration?: number) => void;
   setLocalPlaybackError: (message: string) => void;
@@ -411,7 +422,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     const recentSongs = rememberRecentSong(song, get().recentSongs);
     set({
       currentSong: song,
-      activeSource: song.source === 'spotify' || song.source === 'ytmusic' ? song.source : 'local',
+      activeSource: sourceIdForSong(song.source),
       // A newly mounted YouTube IFrame no longer inherits the homepage click gesture.
       // Local audio waits for the HTML5 Audio element to emit `play`, so blocked autoplay is visible.
       isPlaying: song.source === 'ytmusic' || isSpotifyUnavailable ? false : true,
@@ -420,7 +431,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       duration: song.durationMs ? Math.round(song.durationMs / 1000) : 210,
       localError: null,
       recentSongs,
-      ...(playlist ? { playlist, currentIndex: 0 } : {}),
+      // The queue position follows the song that was picked: picking the third track and pressing
+      // "next" (or letting it end) must continue with the fourth, not jump back to the second.
+      ...(playlist
+        ? { playlist, currentIndex: Math.max(0, playlist.findIndex(item => item.source === song.source && item.id === song.id)) }
+        : (() => {
+          const { playlist: queue, currentIndex } = get();
+          if (queue[currentIndex]?.id === song.id) return {};
+          const index = queue.findIndex(item => item.source === song.source && item.id === song.id);
+          return index >= 0 ? { currentIndex: index } : {};
+        })()),
     });
     if (isSpotifyUnavailable) {
       set({ spotifyError: 'Spotify 尚未連線，這首示範歌曲目前不可播放。請先設定 Spotify Client ID，或改用 YouTube Music。' });
@@ -432,6 +452,30 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     if (song.source === 'local') {
       recordDiagnostic('song_selected', { source: 'local' });
       set({ localCommand: nextMediaCommand(get().localCommand, { action: 'load', url: song.audioUrl, autoplay: true }) });
+      void get().fetchLyrics(song);
+      return;
+    }
+    if (song.source === 'upload') {
+      recordDiagnostic('song_selected', { source: 'upload' });
+      // A persisted upload (recent list, restored queue) carries no URL: its blob URL died with the
+      // previous page. The live copy is normally already loaded, so this stays synchronous - which
+      // matters, because Safari only honours autoplay inside the click that asked for it.
+      const live = getUploadedSong(song.id);
+      if (live?.audioUrl) {
+        set(state => ({ currentSong: live, playlist: replaceSongInList(state.playlist, live) }));
+        set({ localCommand: nextMediaCommand(get().localCommand, { action: 'load', url: live.audioUrl, autoplay: true }) });
+      } else {
+        set({ isPlaying: false, playbackState: 'loading' });
+        void resolveUploadedSong(song.id).then(resolved => {
+          if (get().currentSong?.id !== song.id) return;
+          if (!resolved?.audioUrl) {
+            get().setLocalPlaybackError(i18n.t('player.uploadMissing'));
+            return;
+          }
+          set(state => ({ currentSong: resolved, playlist: replaceSongInList(state.playlist, resolved), isPlaying: true, playbackState: 'playing' }));
+          set({ localCommand: nextMediaCommand(get().localCommand, { action: 'load', url: resolved.audioUrl, autoplay: true }) });
+        });
+      }
       void get().fetchLyrics(song);
       return;
     }
@@ -502,7 +546,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     if (currentSong?.source === 'spotify' && spotifyToken) void spotifyProvider.pause();
     set({ isPlaying: false, playbackState: 'paused' });
     if (currentSong?.source === 'ytmusic') set({ youtubeCommand: nextMediaCommand(get().youtubeCommand, { action: 'pause' }) });
-    if (currentSong?.source === 'local') set({ localCommand: nextMediaCommand(get().localCommand, { action: 'pause' }) });
+    if (isFileAudioSource(currentSong?.source)) set({ localCommand: nextMediaCommand(get().localCommand, { action: 'pause' }) });
   },
 
   playPause: () => {
@@ -521,8 +565,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         set({ playbackState: 'loading' });
         return;
       }
-      if (currentSong?.source === 'local') {
-        recordDiagnostic('play_requested', { source: 'local' });
+      if (currentSong && isFileAudioSource(currentSong.source)) {
+        recordDiagnostic('play_requested', { source: currentSong.source });
+        // A restored upload has no URL until the library loads; selecting it again resolves one.
+        if (currentSong.source === 'upload' && !currentSong.audioUrl) {
+          get().play(currentSong);
+          return;
+        }
         set({ localCommand: nextMediaCommand(get().localCommand, { action: 'play' }) });
         set({ playbackState: 'loading', localError: null });
         return;
@@ -544,7 +593,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     if (spotifyToken) void spotifyProvider.next();
     set({ isChangingTrack: true, currentIndex: nextIndex, currentTime: 0 });
     setTimeout(() => set({ isChangingTrack: false }), 700);
-    if (nextSong?.source === 'ytmusic' || nextSong?.source === 'local') get().play(nextSong);
+    if (nextSong?.source === 'ytmusic' || isFileAudioSource(nextSong?.source)) get().play(nextSong);
     else if (nextSong) { set({ currentSong: nextSong }); get().fetchLyrics(nextSong); }
   },
 
@@ -556,7 +605,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     if (spotifyToken) void spotifyProvider.previous();
     set({ isChangingTrack: true, currentIndex: prevIndex, currentTime: 0 });
     setTimeout(() => set({ isChangingTrack: false }), 700);
-    if (prevSong?.source === 'ytmusic' || prevSong?.source === 'local') get().play(prevSong);
+    if (prevSong?.source === 'ytmusic' || isFileAudioSource(prevSong?.source)) get().play(prevSong);
     else if (prevSong) { set({ currentSong: prevSong }); get().fetchLyrics(prevSong); }
   },
 
@@ -564,7 +613,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     const { spotifyProvider, spotifyToken, currentSong } = get();
     if (spotifyToken) void spotifyProvider.seek(time * 1000);
     if (currentSong?.source === 'ytmusic') set({ youtubeCommand: nextMediaCommand(get().youtubeCommand, { action: 'seek', time }) });
-    if (currentSong?.source === 'local') set({ localCommand: nextMediaCommand(get().localCommand, { action: 'seek', time }) });
+    if (isFileAudioSource(currentSong?.source)) set({ localCommand: nextMediaCommand(get().localCommand, { action: 'seek', time }) });
     set({ currentTime: time });
   },
 
@@ -630,10 +679,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   restorePlaybackSnapshot: () => {
     const snapshot = readPlaybackSnapshot();
     if (!snapshot?.currentSong) return;
-    const activeSource = snapshot.currentSong.source === 'spotify' || snapshot.currentSong.source === 'ytmusic'
-      ? snapshot.currentSong.source
-      : 'local';
+    const activeSource = sourceIdForSong(snapshot.currentSong.source);
     set({ ...snapshot, activeSource, isPlaying: false, playbackState: 'paused' });
+    if (snapshot.currentSong.source === 'upload' || snapshot.playlist.some(song => song.source === 'upload')) {
+      void useUploadedTracksStore.getState().hydrate();
+    }
   },
 
   setSpotifyToken: (token) => {

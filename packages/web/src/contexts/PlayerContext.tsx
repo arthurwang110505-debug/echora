@@ -1,6 +1,8 @@
 import { ReactNode, useEffect } from 'react';
 import { usePlayerStore } from '../store/playerStore';
 import LocalAudioController from '../components/LocalAudioController';
+import { useUploadedTracksStore } from '../store/uploadedTracks';
+import { isFileAudioSource } from '../utils/sourceState';
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const restoreSpotifySession = usePlayerStore(state => state.restoreSpotifySession);
@@ -15,6 +17,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     restorePlaybackSnapshot();
+    // Uploaded music lives in IndexedDB. It is only loaded when this listener has uploads in their
+    // history (the snapshot is handled by restorePlaybackSnapshot), so nobody else pays for it.
+    const { recentSongs, favoriteSongs } = usePlayerStore.getState();
+    if (recentSongs.some(song => song.source === 'upload') || favoriteSongs.some(song => song.source === 'upload')) {
+      void useUploadedTracksStore.getState().hydrate();
+    }
     void restoreSpotifySession();
     // No callback route to skip any more: a GIS token lives in memory, so on a cold load this is a
     // no-op and the user is simply disconnected.
@@ -25,7 +33,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   // YouTube and Spotify report real time through their own player APIs. Only local playback may use a UI ticker.
   useEffect(() => {
-    if (!isPlaying || currentSong?.source === 'spotify' || currentSong?.source === 'ytmusic' || currentSong?.source === 'local') return;
+    if (!isPlaying || currentSong?.source === 'spotify' || currentSong?.source === 'ytmusic' || isFileAudioSource(currentSong?.source)) return;
 
     let lastTime = performance.now();
     const interval = window.setInterval(() => {
