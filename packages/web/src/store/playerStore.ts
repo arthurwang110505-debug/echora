@@ -32,7 +32,7 @@ import { isYouTubeVideo } from '../utils/youtubePlayback';
 import { IDLE_MEDIA_COMMAND, nextMediaCommand, type MediaCommand } from '../playback/mediaCommand';
 import { parseUploadedLyrics, readUploadedLyrics, removeUploadedLyrics, writeUploadedLyrics } from '../playback/lyricsImport';
 import { getUploadedSong, resolveUploadedSong, stripUploadUrls, useUploadedTracksStore } from './uploadedTracks';
-import { isFileAudioSource, sourceIdForSong, type SourceId } from '../utils/sourceState';
+import { isFileAudioSource, sourceIdAfterPlay, sourceIdForSong, type SourceId } from '../utils/sourceState';
 import i18n from '../i18n';
 import {
   DEFAULT_PLAYBACK_VOLUME,
@@ -434,7 +434,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     const recentSongs = rememberRecentSong(song, get().recentSongs);
     set({
       currentSong: song,
-      activeSource: sourceIdForSong(song.source),
+      activeSource: sourceIdAfterPlay(get().activeSource, song.source),
       // A newly mounted YouTube IFrame no longer inherits the homepage click gesture.
       // Local audio waits for the HTML5 Audio element to emit `play`, so blocked autoplay is visible.
       isPlaying: song.source === 'ytmusic' || isSpotifyUnavailable ? false : true,

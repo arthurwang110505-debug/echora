@@ -47,6 +47,7 @@ describe('devApiFunctionsPlugin', () => {
   it('mounts the YouTube search proxy, not just the AI endpoints', () => {
     const { routes } = mountPlugin();
     expect(routes).toContain('/api/youtube/search');
+    expect(routes).toContain('/api/youtube/oembed');
     expect(routes).toContain('/api/ai/theme');
   });
 

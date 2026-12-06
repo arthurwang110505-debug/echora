@@ -12,9 +12,12 @@ import { LOCAL_DEMO_SONGS } from '../store/localDemoSongs';
 import { consumeLandingHandoff } from '../utils/landingHandoff';
 import { CarouselSkeleton, CoverImage } from '../components/LoadingSkeletons';
 import BrandMark from '../components/BrandMark';
-import { shouldResetSearchOnSourceChange } from '../utils/sourceState';
+import { isSourceId, shouldResetSearchOnSourceChange } from '../utils/sourceState';
 import { useUploadedTracksStore } from '../store/uploadedTracks';
 import UploadMusicPanel from '../components/UploadMusicPanel';
+import YouTubeLinkPanel from '../components/YouTubeLinkPanel';
+import { useYouTubeLinksStore } from '../store/youtubeLinks';
+import { YOUTUBE_LINK_ARTIST_ID } from '../utils/youtubeLinks';
 
 const Carousel3D = lazy(() => import('../components/Carousel3D').then(module => ({ default: module.Carousel3D })));
 
@@ -93,6 +96,7 @@ export default function AppHome() {
   const spotifyAvailable = useSpotifyCredentialStore((state) => Boolean(state.clientId));
   const uploadedSongs = useUploadedTracksStore(state => state.songs);
   const uploadsReady = useUploadedTracksStore(state => state.status === 'ready');
+  const linkSongs = useYouTubeLinksStore(state => state.songs);
 
   // Inline Spotify Client ID, so the whole connection stays in this one dialog: the listener never
   // has to walk to Settings, paste the ID, come back, and start the OAuth flow from scratch.
@@ -147,7 +151,7 @@ export default function AppHome() {
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const sourceParam = params.get('source');
-    if (sourceParam === 'spotify' || sourceParam === 'ytmusic' || sourceParam === 'local' || sourceParam === 'upload') {
+    if (isSourceId(sourceParam)) {
       setActiveSource(sourceParam);
     }
     // ?demo=1 is the landing page's "開始體驗" target: drop the visitor into the
@@ -199,11 +203,12 @@ export default function AppHome() {
       return spotifyConnected ? [] : FEATURED_SONGS.filter(song => song.source === 'spotify');
     }
     if (activeSource === 'upload') return uploadedSongs;
+    if (activeSource === 'link') return linkSongs;
     if (activeSource !== 'ytmusic') return FEATURED_SONGS.filter(song => song.source === activeSource);
     if (!youtubeConnected) return FEATURED_SONGS.filter(song => song.source === 'ytmusic');
     if (!selectedPlaylistId || loadedPlaylistId !== selectedPlaylistId) return [];
     return playlist.filter(song => song.source === 'ytmusic');
-  }, [activeSource, loadedPlaylistId, playlist, selectedPlaylistId, youtubeConnected, spotifyConnected, spotifySearchResults, uploadedSongs]);
+  }, [activeSource, loadedPlaylistId, playlist, selectedPlaylistId, youtubeConnected, spotifyConnected, spotifySearchResults, uploadedSongs, linkSongs]);
 
   // Spotify results are already the answer to a query; filtering them again would hide rows the
   // API deliberately ranked. The other sources still filter locally, as they always have.
@@ -319,6 +324,10 @@ export default function AppHome() {
     ? youtubeConnected
       ? { eyebrow: t('appHome.yourYtMusic'), description: selectedPlaylist ? t('appHome.consoleYtPlaying', { name: selectedPlaylist.name }) : t('appHome.consoleYtSyncing'), primary: currentSong ? t('appHome.backToStage') : t('appHome.openMyLibrary'), secondary: t('appHome.syncMyLibrary') }
       : { eyebrow: t('appHome.tryStageFirst'), description: t('appHome.consoleYtConnect'), primary: t('appHome.connectMusic'), secondary: t('appHome.playDemoNow') }
+    : activeSource === 'link'
+      ? linkSongs.length
+        ? { eyebrow: t('appHome.linkEyebrow'), description: t('appHome.consoleLinkReady', { count: linkSongs.length }), primary: currentSong && linkSongs.some(song => song.id === currentSong.id) ? t('appHome.backToStage') : t('appHome.linkPlayAll'), secondary: t('appHome.linkPasteMore') }
+        : { eyebrow: t('appHome.linkEyebrow'), description: t('appHome.consoleLinkEmpty'), primary: t('appHome.linkPasteFirst'), secondary: t('appHome.playDemoNow') }
     : activeSource === 'upload'
       ? uploadedSongs.length
         ? { eyebrow: t('appHome.uploadEyebrow'), description: t('appHome.consoleUploadReady', { count: uploadedSongs.length }), primary: currentSong?.source === 'upload' ? t('appHome.backToStage') : t('appHome.uploadPlayAll'), secondary: t('appHome.uploadMore') }
@@ -333,7 +342,25 @@ export default function AppHome() {
     document.querySelector<HTMLInputElement>('[data-testid="upload-music-input"]')?.click();
   };
 
+  const focusLinkInput = () => {
+    const input = document.getElementById('youtube-link-input');
+    input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    input?.focus({ preventScroll: true });
+  };
+
+  const playLinkSong = (song: Song, queue: Song[]) => {
+    setPlaylist(queue);
+    play(song, queue);
+    navigate('/player');
+  };
+
   const handleHeroPrimary = () => {
+    if (activeSource === 'link') {
+      if (currentSong && linkSongs.some(song => song.id === currentSong.id)) { navigate('/player'); return; }
+      if (linkSongs[0]) { playLinkSong(linkSongs[0], linkSongs); return; }
+      focusLinkInput();
+      return;
+    }
     if (activeSource === 'upload') {
       if (currentSong?.source === 'upload') { navigate('/player'); return; }
       if (uploadedSongs[0]) { handlePlaySong(uploadedSongs[0]); return; }
@@ -357,6 +384,11 @@ export default function AppHome() {
   };
 
   const handleHeroSecondary = () => {
+    if (activeSource === 'link') {
+      if (linkSongs.length) { focusLinkInput(); return; }
+      changeSource('local');
+      return;
+    }
     if (activeSource === 'upload') {
       if (uploadedSongs.length) { openUploadPicker(); return; }
       changeSource('local');
@@ -488,9 +520,10 @@ export default function AppHome() {
 
             <div className="flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-end">
               {/* Music source switcher */}
-              <div className="space-y-1"><p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">{t('appHome.yourMusic')}</p><div className="flex w-full rounded-2xl border border-white/[0.1] bg-white/[0.04] p-1 backdrop-blur-md sm:w-fit" role="group" aria-label={t('appHome.sourceGroupAria')}>
+              <div className="space-y-1"><p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">{t('appHome.yourMusic')}</p><div className="flex w-full flex-wrap rounded-2xl border border-white/[0.1] bg-white/[0.04] p-1 backdrop-blur-md sm:w-fit sm:flex-nowrap" role="group" aria-label={t('appHome.sourceGroupAria')}>
                 {[
                   ...sources,
+                  { id: 'link' as const, labelKey: 'appHome.linkSource', dot: 'bg-rose-300' },
                   ...(spotifyAvailable ? [{ id: 'spotify' as const, labelKey: 'appHome.spotifySource', dot: 'bg-[#1ed760]' }] : []),
                   { id: 'upload' as const, labelKey: 'appHome.uploadSource', dot: 'bg-sky-300' },
                   { id: 'local' as const, labelKey: 'appHome.localSource', dot: 'bg-amber-300' },
@@ -501,7 +534,7 @@ export default function AppHome() {
                     onClick={() => changeSource(source.id)}
                     aria-label={t('appHome.switchSourceAria', { label: t(source.labelKey) })}
                     aria-pressed={activeSource === source.id}
-                    className={`flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold transition-all duration-200 btn-spring sm:flex-none sm:px-3.5 ${
+                    className={`flex min-h-11 min-w-[calc(50%-0.25rem)] flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold transition-all duration-200 btn-spring sm:min-w-0 sm:flex-none sm:px-3.5 ${
                       activeSource === source.id
                         ? 'bg-white/[0.12] text-white shadow-lg border border-white/15'
                         : 'text-slate-400 hover:text-white'
@@ -603,13 +636,17 @@ export default function AppHome() {
             </form>
           )}
 
+          {activeSource === 'link' && (
+            <YouTubeLinkPanel onPlay={playLinkSong} currentSongId={currentSong?.source === 'ytmusic' ? currentSong.id : null} />
+          )}
+
           {activeSource === 'upload' && (
             <UploadMusicPanel onPlay={handlePlaySong} currentSongId={currentSong?.source === 'upload' ? currentSong.id : null} />
           )}
 
           <div className="flex items-center justify-between">
             <p className="text-sm font-semibold text-slate-300" aria-live="polite">
-              {activeSource === 'ytmusic' ? (youtubeConnected ? (selectedPlaylist ? t('appHome.yourPlaylist', { name: selectedPlaylist.name }) : t('appHome.yourYtPlaylists')) : t('appHome.ytDemoSongs')) : activeSource === 'local' ? t('appHome.localDemoTracks') : activeSource === 'upload' ? t('appHome.uploadTracks') : spotifySearchQuery ? t('appHome.spotifySearchResults') : t('appHome.spotifySongs')} <span className="ml-1 text-slate-500">{filteredSongs.length.toString().padStart(2, '0')}</span>
+              {activeSource === 'ytmusic' ? (youtubeConnected ? (selectedPlaylist ? t('appHome.yourPlaylist', { name: selectedPlaylist.name }) : t('appHome.yourYtPlaylists')) : t('appHome.ytDemoSongs')) : activeSource === 'local' ? t('appHome.localDemoTracks') : activeSource === 'link' ? t('appHome.linkTracks') : activeSource === 'upload' ? t('appHome.uploadTracks') : spotifySearchQuery ? t('appHome.spotifySearchResults') : t('appHome.spotifySongs')} <span className="ml-1 text-slate-500">{filteredSongs.length.toString().padStart(2, '0')}</span>
             </p>
             {searchQuery && (
               <button type="button" onClick={() => setSearchQuery('')} aria-label={t('appHome.clearFilterAria')} className="min-h-11 min-w-24 rounded-xl px-3 text-xs font-bold text-slate-400 transition hover:bg-white/[0.05] hover:text-[#62f5c4]">
@@ -644,8 +681,8 @@ export default function AppHome() {
             )
           ) : (
             <div className="rounded-3xl border border-dashed border-white/10 bg-white/[0.025] px-6 py-16 text-center">
-              <p className="text-sm font-bold text-slate-300">{activeSource === 'spotify' ? (spotifySearchQuery ? t('appHome.spotifySearchEmpty') : t('appHome.sourceEmpty')) : searchQuery ? t('appHome.noResults') : activeSource === 'local' ? t('appHome.localUnavailable') : activeSource === 'upload' ? (uploadsReady ? t('appHome.uploadEmpty') : t('appHome.uploadLoading')) : t('appHome.sourceEmpty')}</p>
-              <p className="mt-2 text-xs text-slate-500">{activeSource === 'spotify' ? (spotifySearchQuery ? t('appHome.spotifySearchEmptyHint') : t('appHome.spotifyLinkHint')) : searchQuery ? t('appHome.noResultsHint') : activeSource === 'local' ? t('appHome.localUnavailableHint') : activeSource === 'upload' ? t('appHome.uploadEmptyHint') : activeSource === 'ytmusic' && youtubeConnected ? (isSyncingLibrary ? t('appHome.syncingHint') : t('appHome.ytEmptyHint')) : t('appHome.connectHint')}</p>
+              <p className="text-sm font-bold text-slate-300">{activeSource === 'spotify' ? (spotifySearchQuery ? t('appHome.spotifySearchEmpty') : t('appHome.sourceEmpty')) : searchQuery ? t('appHome.noResults') : activeSource === 'local' ? t('appHome.localUnavailable') : activeSource === 'link' ? t('appHome.linkListEmpty') : activeSource === 'upload' ? (uploadsReady ? t('appHome.uploadEmpty') : t('appHome.uploadLoading')) : t('appHome.sourceEmpty')}</p>
+              <p className="mt-2 text-xs text-slate-500">{activeSource === 'spotify' ? (spotifySearchQuery ? t('appHome.spotifySearchEmptyHint') : t('appHome.spotifyLinkHint')) : searchQuery ? t('appHome.noResultsHint') : activeSource === 'local' ? t('appHome.localUnavailableHint') : activeSource === 'link' ? t('appHome.linkListEmptyHint') : activeSource === 'upload' ? t('appHome.uploadEmptyHint') : activeSource === 'ytmusic' && youtubeConnected ? (isSyncingLibrary ? t('appHome.syncingHint') : t('appHome.ytEmptyHint')) : t('appHome.connectHint')}</p>
               {youtubeConnected && <button type="button" onClick={() => navigate('/library')} className="mt-4 rounded-xl border border-[#62f5c4]/25 px-4 py-2 text-xs font-bold text-[#b8ffe2] transition hover:bg-[#62f5c4]/10">{t('appHome.goToLibrary')}</button>}
             </div>
           )}
@@ -774,7 +811,7 @@ function SongCard({ song, selected, onPlay }: { song: Song; selected: boolean; o
         <CoverImage src={song.coverUrl} alt={t('appHome.coverAlt', { title: song.title })} loading="lazy" wrapperClassName="h-full w-full" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
         <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-black/10 opacity-70" />
         <span className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/35 px-2 py-1 text-[8px] font-bold uppercase tracking-wider text-white backdrop-blur-md">
-          {song.source === 'ytmusic' ? 'YT MUSIC' : song.source === 'local' ? t('appHome.localBadge') : song.source === 'upload' ? t('appHome.uploadBadge') : 'SPOTIFY'}
+          {song.source === 'ytmusic' && typeof song.artists[0] === 'object' && song.artists[0]?.id === YOUTUBE_LINK_ARTIST_ID ? t('appHome.linkBadge') : song.source === 'ytmusic' ? 'YT MUSIC' : song.source === 'local' ? t('appHome.localBadge') : song.source === 'upload' ? t('appHome.uploadBadge') : 'SPOTIFY'}
         </span>
         <span className="absolute bottom-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-[#62f5c4] text-black opacity-95 shadow-lg transition-all duration-300 sm:h-10 sm:w-10 sm:translate-y-2 sm:opacity-0 sm:group-hover:translate-y-0 sm:group-hover:opacity-100">
           <Play aria-hidden="true" className="h-4 w-4" fill="currentColor" />
