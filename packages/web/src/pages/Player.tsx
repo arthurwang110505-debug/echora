@@ -645,6 +645,7 @@ export default function Player() {
                   theme={currentTheme}
                   visualizerMode={activeVisualizer}
                   coverUrl={currentSong.coverUrl}
+                  seed={`${currentSong.source}:${currentSong.id}`}
                   songTitle={currentSong.title}
                   songArtist={activeArtist}
                   onSeekLine={seek}
