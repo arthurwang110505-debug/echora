@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { Canvas, useFrame } from '@react-three/fiber';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { DEFAULT_DIORAMA_TUNING, type Line } from '../../types';
@@ -20,6 +20,7 @@ import {
 } from './dioramaSequencer';
 import { pickTransitionOffset, TRANSITION_DURATION } from './dioramaTransition';
 import { resolveCompactDioramaTuning, useLatchedStageTier, useStagePerformanceProfile } from '../../utils/stagePerformance';
+import { probeCount, probeSpan, stageNow } from '../../utils/stageProbe';
 
 // src/components/visualizer/diorama/VisualizerDiorama.tsx
 // A 3D "flythrough" style: lyric lines are actual staged text objects along a winding path in world
@@ -97,7 +98,68 @@ const INSTRUMENTAL_COMMIT_SECONDS = 2;
 // advances (e.g. the new song is paused / fails to start). Far longer than a normal lyric load.
 const READY_GRACE_MS = 8000;
 
+// Ported from Folia upstream a82d000d (src/components/visualizer/diorama/VisualizerDiorama.tsx,
+// introduced in 895471e8). Echora has no style-transition overlay, so `onDrawn` is optional and
+// unused; the shader warm-up is what matters here - it takes the first draw's program linking off
+// the main thread. `diorama.shaderLink` in the stage probe reports how long the GPU took.
+/**
+ * Inside the Canvas: the scene is drawn the first time once its shader programs are linked, which the
+ * GPU process does side by side while the page goes on (KHR_parallel_shader_compile, as three's
+ * compileAsync), and once three has asked what it asks on a program's first use. Linked and asked on
+ * that first draw, they held the main thread: on four slow cores 160 ms the first time, 20 to 50 ms
+ * after, the questions waiting behind the draws queued before them. The programs are made in the first
+ * frame's callback, after what the scene sets up when it mounts. With a priority above 0 this callback
+ * draws each frame as the Canvas would, after the scene's own callbacks. `onDrawn` is called once the
+ * scene has been drawn the first time: a frame's callbacks run before it is drawn, so the second drawn
+ * frame's says the first one was.
+ */
+const FirstFrame: React.FC<{ onDrawn?: () => void }> = ({ onDrawn }) => {
+    const linking = useRef<'not yet' | 'started' | 'done'>('not yet');
+    const frames = useRef(0);
+    const mounted = useRef(true);
+    useEffect(() => () => {
+        mounted.current = false;
+    }, []);
+    useFrame(({ gl, scene, camera }) => {
+        if (linking.current === 'not yet') {
+            linking.current = 'started';
+            const linkStarted = stageNow();
+            // compileAsync would go on asking after the Canvas is gone: its lost context never answers.
+            const materials = gl.compile(scene, camera);
+            const look = () => {
+                if (!mounted.current) return;
+                const started = performance.now();
+                // Each question is an answer from the GPU process: in the order the programs were made,
+                // and the first unfinished one ends the look.
+                for (const material of materials) {
+                    const { currentProgram } = gl.properties.get(material) as {
+                        currentProgram?: { isReady: () => boolean; getUniforms: () => unknown };
+                    };
+                    if (currentProgram && !currentProgram.isReady()) break;
+                    currentProgram?.getUniforms();
+                    materials.delete(material);
+                    if (performance.now() - started > 4) break;
+                }
+                if (materials.size === 0) {
+                    linking.current = 'done';
+                    probeSpan('diorama.shaderLink', stageNow() - linkStarted);
+                }
+                else window.setTimeout(look, 10);
+            };
+            look();
+        }
+        if (linking.current !== 'done') return;
+        gl.render(scene, camera);
+        frames.current += 1;
+        if (frames.current === 2) onDrawn?.();
+    }, 1);
+    return null;
+};
+
 const VisualizerDiorama: React.FC<VisualizerDioramaProps> = (props) => {
+    // How often React re-renders the whole R3F tree. Once per lyric line is expected; once per
+    // clock tick was the stutter (see OriginalFoliaVisualizerStage). No-op unless ?stageProbe=1.
+    probeCount('diorama.render');
     const {
         currentTime,
         currentLineIndex,
@@ -428,6 +490,7 @@ const VisualizerDiorama: React.FC<VisualizerDioramaProps> = (props) => {
                     gl={{ alpha: true, antialias: !isCompactStage, powerPreference: 'high-performance' }}
                     style={{ background: 'transparent' }}
                 >
+                    <FirstFrame />
                     <CameraRig
                         currentTime={currentTime}
                         sequencer={seq}
