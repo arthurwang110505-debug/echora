@@ -97,6 +97,8 @@ const INSTRUMENTAL_COMMIT_SECONDS = 2;
 // Ultimate wall-clock safety cap (ms): guarantees the gate can never hang even if playback time never
 // advances (e.g. the new song is paused / fails to start). Far longer than a normal lyric load.
 const READY_GRACE_MS = 8000;
+/** The seed for a host that passes none: one stable value, so "no seed" is one song, not a new one per render. */
+const DIORAMA_FALLBACK_SEED = 'diorama';
 
 // Ported from Folia upstream a82d000d (src/components/visualizer/diorama/VisualizerDiorama.tsx,
 // introduced in 895471e8). Echora has no style-transition overlay, so `onDrawn` is optional and
@@ -177,9 +179,16 @@ const VisualizerDiorama: React.FC<VisualizerDioramaProps> = (props) => {
         hideTranslationSubtitle = false,
         subtitleContentMode,
         paused = false,
-        seed,
+        seed: seedProp,
         dioramaTuning,
     } = props;
+    // The song identity, normalised ONCE. A new corridor is spawned when the active segment's seed
+    // differs from this, and segments store `seed ?? 'diorama'` - so comparing them against a raw
+    // `undefined` (a host that passes no seed) reads as a song change on EVERY render: each line
+    // step appended a fresh corridor ~a song's length away and the camera hard-cut to it, and while
+    // the stage still re-rendered every clock tick it was a permanent song-change flight instead.
+    // Echora-specific: upstream always passes `song.id`.
+    const seed = seedProp ?? DIORAMA_FALLBACK_SEED;
     const { t } = useTranslation();
     const performanceProfile = useStagePerformanceProfile(paused);
     // Structural decisions (canvas dpr/antialias, resident point budgets, the background's shader
@@ -392,10 +401,10 @@ const VisualizerDiorama: React.FC<VisualizerDioramaProps> = (props) => {
         let placementOrigin: DioramaVec = { x: 0, y: 0, z: 0 };
         if (outgoingSeg) {
             const anchor = getFrame(outgoingSeg.frames, outgoingLocal).position;
-            const off = pickTransitionOffset(gatedSeed ?? 'diorama', transitionEpochRef.current + 1);
+            const off = pickTransitionOffset(gatedSeed, transitionEpochRef.current + 1);
             placementOrigin = { x: anchor.x + off.x, y: anchor.y + off.y, z: anchor.z + off.z };
         }
-        appendSegment(seq, { seed: gatedSeed ?? 'diorama', lines: effectiveLines, round: 0, placementOrigin });
+        appendSegment(seq, { seed: gatedSeed, lines: effectiveLines, round: 0, placementOrigin });
     } else if (lyricsChanged) {
         // In place: same corridor, same spot, same globalStart - only the lyric geometry catches up. The
         // camera is not moved and no flight/snap is triggered (this is the slow-load hard-cut fix).

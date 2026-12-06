@@ -42,6 +42,8 @@ export interface ObsStageConfig {
     updatedAt: number;
     visualizerMode: string;
     backgroundMode: string;
+    /** Latent background colour (`#RRGGBB`); absent or null follows the cover. */
+    latentColor?: string | null;
     visualizerTunings?: Record<string, unknown>;
     theme: ThemeConfig;
     song: ObsStageSong | null;
@@ -161,6 +163,7 @@ export const isObsStageClockStale = (
 export const buildObsStageConfigSignature = (config: ObsStageConfig): string => JSON.stringify([
     config.visualizerMode,
     config.backgroundMode,
+    config.latentColor ?? null,
     config.visualizerTunings ?? {},
     config.theme,
     config.song ?? null,

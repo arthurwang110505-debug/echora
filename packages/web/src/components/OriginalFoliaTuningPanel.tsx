@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { BACKGROUND_OPTIONS, VISUALIZER_OPTIONS } from './player/panel/stageOptions';
+import LatentColorPicker from './player/panel/LatentColorPicker';
 import TemperaImageLayerControls from '../original-folia-visualizers/tempera/TemperaImageLayerControls';
 import { setStatusMessage, useStatusMessage } from '../store/useStatusMessageStore';
 import { DEFAULT_TEMPERA_TUNING } from '../types';
@@ -14,6 +15,8 @@ type Props = {
   onClose: () => void;
   backgroundMode: string;
   onBackgroundModeChange: (mode: string) => void;
+  latentColor?: string | null;
+  onLatentColorChange?: (color: string | null) => void;
   tunings: Record<string, any>;
   onTuningsChange: (next: Record<string, any>) => void;
 };
@@ -26,7 +29,7 @@ const backgrounds = BACKGROUND_OPTIONS.map(option => [option.value, option.label
 
 const modes = VISUALIZER_OPTIONS.map(option => [option.value, option.label] as const);
 
-export default function OriginalFoliaTuningPanel({ mode, autoMode, onAutoModeChange, onModeChange, onClose, backgroundMode, onBackgroundModeChange, tunings, onTuningsChange }: Props) {
+export default function OriginalFoliaTuningPanel({ mode, autoMode, onAutoModeChange, onModeChange, onClose, backgroundMode, onBackgroundModeChange, latentColor = null, onLatentColorChange, tunings, onTuningsChange }: Props) {
   const { t } = useTranslation();
   // The bundle `applyVisualizerTuning` reads is keyed by the bare mode name
   // (`visualizerTunings.tempera`), not by the settings-store field the adapters also declare
@@ -73,6 +76,11 @@ export default function OriginalFoliaTuningPanel({ mode, autoMode, onAutoModeCha
           {backgrounds.map(([value, label]) => <option key={value} value={value} className="bg-slate-900">{label}</option>)}
         </select>
       </label>
+      {backgroundMode === 'latent' && onLatentColorChange && (
+        <div className="mb-4">
+          <LatentColorPicker value={latentColor} onChange={onLatentColorChange} compact />
+        </div>
+      )}
       <label className="mb-4 block text-xs text-slate-300">{t('player.motionStrength')} <span className="float-right font-mono">{Number(current.motionAmount ?? current.audioReactivity ?? 1).toFixed(2)}</span>
         <input type="range" min="0" max="2" step="0.05" value={Number(draft.motionAmount ?? draft.audioReactivity ?? 1)} onChange={e => update({ motionAmount: Number(e.target.value), audioReactivity: Number(e.target.value) })} className="mt-2 w-full" />
       </label>

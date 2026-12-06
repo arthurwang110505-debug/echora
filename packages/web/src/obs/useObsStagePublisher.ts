@@ -23,6 +23,7 @@ import {
 export interface ObsStagePublisherInput {
     visualizerMode: string;
     backgroundMode: string;
+    latentColor?: string | null;
     visualizerTunings?: Record<string, unknown>;
     theme: ThemeConfig;
     lyrics: Line[];
@@ -100,6 +101,7 @@ export const useObsStagePublisher = (input: ObsStagePublisherInput): { publishin
                 updatedAt: Date.now(),
                 visualizerMode: current.visualizerMode,
                 backgroundMode: current.backgroundMode,
+                latentColor: current.latentColor ?? null,
                 visualizerTunings: current.visualizerTunings ?? {},
                 theme: current.theme,
                 song: current.song,

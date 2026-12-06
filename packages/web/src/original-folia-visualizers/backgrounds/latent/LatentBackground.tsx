@@ -10,6 +10,7 @@ import {
     type Theme,
 } from '../../../types';
 import { extractRepresentativeColors } from '../../../utils/colorExtractor';
+import { buildLatentCustomPalette } from '../../../utils/latentColor';
 import type { StagePerformanceTier } from '../../../utils/stagePerformance';
 import { resolveStageFrameInterval } from '../../../utils/stagePerformance';
 
@@ -89,7 +90,14 @@ export const resolveLatentShaderColors = (
     coverColors: string[],
     theme: Theme,
     colorSource: LatentBackgroundColorSource,
-) => {
+    customColor?: string | null,
+): { ditheringBack: string; ditheringFront: string; mesh: string[]; backdrop?: string } => {
+    // Echora: a colour the listener picked replaces the cover entirely, backdrop included. An
+    // unreadable value falls through to the cover palette rather than painting nothing.
+    if (colorSource === 'custom') {
+        const custom = buildLatentCustomPalette(customColor);
+        if (custom) return custom;
+    }
     const primary = coverColors[0] ?? theme.secondaryColor;
     if (colorSource === 'cover-only') {
         const secondary = coverColors[1] ?? primary;
@@ -156,9 +164,12 @@ const LatentBackground: React.FC<LatentBackgroundProps> = ({
     }, [coverUrl]);
 
     const shaderColors = useMemo(
-        () => resolveLatentShaderColors(coverColors, theme, tuning.colorSource),
-        [coverColors, theme, tuning.colorSource],
+        () => resolveLatentShaderColors(coverColors, theme, tuning.colorSource, tuning.customColor),
+        [coverColors, theme, tuning.colorSource, tuning.customColor],
     );
+    // The fill under the shaders and the dimming overlay over them: the theme's background, or the
+    // deep shade of a custom colour so the whole layer takes on that colour.
+    const backdropColor = shaderColors.backdrop ?? theme.backgroundColor;
 
     useEffect(() => {
         const ditheringMount = ditheringRef.current?.paperShaderMount;
@@ -281,7 +292,7 @@ const LatentBackground: React.FC<LatentBackgroundProps> = ({
     return (
         <div
             className="absolute inset-0 z-0 overflow-hidden"
-            style={{ backgroundColor: theme.backgroundColor, pointerEvents: 'none' }}
+            style={{ backgroundColor: backdropColor, pointerEvents: 'none' }}
         >
             {showMesh && (
                 <div
@@ -340,7 +351,7 @@ const LatentBackground: React.FC<LatentBackgroundProps> = ({
                 <div
                     className="absolute inset-0"
                     style={{
-                        backgroundColor: theme.backgroundColor,
+                        backgroundColor: backdropColor,
                         opacity: tuning.overlayOpacity,
                     }}
                 />

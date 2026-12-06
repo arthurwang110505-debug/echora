@@ -15,6 +15,7 @@ import { sampleLocalAudioBands } from "../playback/localAudioAnalyser";
 import { beginStageProbe, endStageProbe, installStageProbeGlobals } from "../utils/stageProbe";
 import OriginalVisualizerRenderer from "./OriginalVisualizerRendererProxy";
 import { toOriginalTheme } from '../original-folia-visualizers/themeAdapter';
+import { DEFAULT_LATENT_BACKGROUND_TUNING } from '../types';
 
 type OriginalMode =
   | "classic"
@@ -42,6 +43,15 @@ interface Props {
   coverUrl?: string;
   songTitle?: string;
   songArtist?: string;
+  /**
+   * Identifies the song, and changes exactly when the song does (upstream Folia passes `song.id`).
+   *
+   * The visualizers tell "a new song started" from "the same song re-rendered" by this value - 镜台
+   * flies to a new corridor, Sonnet/Tempera dissolve, Pendolo resets its rail. Without it they fell
+   * back to defaults that did not compare equal to what they stored, so 镜台 treated every render as
+   * a song change. Defaults to title + artist for hosts that have no id (OBS overlay, landing).
+   */
+  seed?: string | number;
   onSeekLine: (timeSec: number) => void;
   /** Shift the lyric timeline so this line lands under the playhead. */
   onResyncLine?: (timeSec: number) => void;
@@ -53,6 +63,8 @@ interface Props {
     treble: number;
   };
   backgroundMode?: string;
+  /** Latent background colour (`#RRGGBB`); unset follows the cover art. */
+  latentColor?: string | null;
   visualizerTunings?: Record<string, unknown>;
   isPlayerChromeHidden?: boolean;
   settingsOpen?: boolean;
@@ -229,10 +241,12 @@ export default function OriginalFoliaVisualizerStage({
   coverUrl,
   songTitle,
   songArtist,
+  seed,
   onSeekLine,
   onResyncLine,
   audioBands,
   backgroundMode = "latent",
+  latentColor = null,
   visualizerTunings,
   isPlayerChromeHidden = false,
   settingsOpen = false,
@@ -393,7 +407,14 @@ export default function OriginalFoliaVisualizerStage({
     0,
     Math.min(activeLineIndex, Math.max(0, originalLines.length - 1)),
   );
-  const background = useMemo(() => ({ mode: backgroundMode as any }), [backgroundMode]);
+  // Latent reads its colour from `latent.tuning`; every other field stays at upstream's default.
+  const background = useMemo(() => ({
+    mode: backgroundMode as any,
+    ...(latentColor
+      ? { latent: { tuning: { ...DEFAULT_LATENT_BACKGROUND_TUNING, colorSource: 'custom' as const, customColor: latentColor } } }
+      : {}),
+  }), [backgroundMode, latentColor]);
+  const songSeed = seed ?? (songTitle || songArtist ? `${songTitle ?? ''}|${songArtist ?? ''}` : undefined);
   const hasSeekLine = Boolean(onSeekLine);
   const hasResyncLine = Boolean(onResyncLine);
   const visualizer = useMemo(() => (
@@ -411,6 +432,7 @@ export default function OriginalFoliaVisualizerStage({
       showText
       songTitle={songTitle}
       songArtist={songArtist}
+      seed={songSeed}
       coverUrl={coverUrl}
       paused={!isPlaying}
       isPlayerChromeHidden={isPlayerChromeHidden}
@@ -437,6 +459,7 @@ export default function OriginalFoliaVisualizerStage({
     originalLines,
     originalTheme,
     songArtist,
+    songSeed,
     songTitle,
     visualizerTunings,
   ]);

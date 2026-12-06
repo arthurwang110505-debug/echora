@@ -27,4 +27,25 @@ describe('stage preferences', () => {
     expect(window.localStorage.getItem('echora.stage-prefs')).toContain('cadenza');
     expect(window.localStorage.getItem('echora.lyrics-offsets')).toContain('demo-blue-knot');
   });
+
+  it('stores the Latent colour normalised, ignores unreadable input and returns to the cover', async () => {
+    const { useStageStore } = await import('./stageStore');
+    expect(useStageStore.getState().latentColor).toBeNull();
+
+    useStageStore.getState().setLatentColor(' f26419 ');
+    expect(useStageStore.getState().latentColor).toBe('#F26419');
+    expect(JSON.parse(window.localStorage.getItem('echora.stage-prefs')!).latentColor).toBe('#F26419');
+
+    useStageStore.getState().setLatentColor('orange');
+    expect(useStageStore.getState().latentColor).toBe('#F26419');
+
+    useStageStore.getState().setLatentColor(null);
+    expect(useStageStore.getState().latentColor).toBeNull();
+  });
+
+  it('drops a stored Latent colour it cannot parse', async () => {
+    window.localStorage.setItem('echora.stage-prefs', JSON.stringify({ latentColor: 'url(javascript:1)' }));
+    const { useStageStore } = await import('./stageStore');
+    expect(useStageStore.getState().latentColor).toBeNull();
+  });
 });

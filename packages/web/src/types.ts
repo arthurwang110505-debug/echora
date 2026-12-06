@@ -918,7 +918,8 @@ export type MonetBackgroundWashColorMode = 'theme' | 'custom';
 export type NomandBackgroundSource = 'cover-derived' | 'uploaded-global';
 export type NomandBackgroundDitheringType = '2x2' | '4x4' | '8x8';
 export type LatentBackgroundDisplayMode = 'dithering' | 'mesh' | 'both';
-export type LatentBackgroundColorSource = 'cover-theme' | 'cover-only';
+/** `custom` uses `LatentBackgroundTuning.customColor` instead of the cover (Echora addition). */
+export type LatentBackgroundColorSource = 'cover-theme' | 'cover-only' | 'custom';
 export type MonetAudioStyle = 'bar' | 'line';
 export type MonetPortraitSource = 'cover' | 'custom';
 export type BuiltinVisualizerBackgroundMode = 'common' | 'monet' | 'nomand' | 'latent' | 'url' | 'sora';
@@ -969,6 +970,8 @@ export interface LatentBackgroundTuning {
   meshSwirl: number;
   overlayEnabled: boolean;
   overlayOpacity: number;
+  /** `#RRGGBB`, read when `colorSource` is `custom`. */
+  customColor?: string | null;
 }
 
 export interface MonetTuning {

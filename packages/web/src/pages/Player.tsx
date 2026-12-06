@@ -18,8 +18,7 @@ import { pickAutoVisualizerMode, resolveStageAudioBands, visualizerEnergy } from
 import { useObsStagePublisher } from '../obs/useObsStagePublisher';
 import { useLineSplitPreview, useLyricSegmentation, useSegmentedLyrics } from '../hooks/useLyricSegmentation';
 import { sampleLocalAudioBands } from '../playback/localAudioAnalyser';
-import { getPlaybackClockReading } from '../playback/playbackClock';
-import { readExtrapolatedClock } from '../playback/extrapolatedClock';
+import { readSourceStageClock } from '../playback/stageClock';
 import { useStageMotionTime } from '../playback/useStageMotionTime';
 import LyricsIsland from '../original-folia-visualizers/island/LyricsIsland';
 import { toOriginalTheme } from '../original-folia-visualizers/themeAdapter';
@@ -116,6 +115,8 @@ export default function Player() {
   const setAutoVisualizer = useStageStore(state => state.setAutoVisualizer);
   const backgroundMode = useStageStore(state => state.backgroundMode);
   const setBackgroundMode = useStageStore(state => state.setBackgroundMode);
+  const latentColor = useStageStore(state => state.latentColor);
+  const setLatentColor = useStageStore(state => state.setLatentColor);
   const visualizerTunings = useStageStore(state => state.visualizerTunings);
   const setVisualizerTunings = useStageStore(state => state.setVisualizerTunings);
   const lyricsOffsets = useStageStore(state => state.lyricsOffsets);
@@ -433,14 +434,17 @@ export default function Player() {
   seekPreviewRef.current = { active: isSeeking, time: seekPreviewTime };
   const lyricsOffsetRef = useRef(lyricsOffsetSeconds);
   lyricsOffsetRef.current = lyricsOffsetSeconds;
+  const songSourceRef = useRef(currentSong.source);
+  songSourceRef.current = currentSong.source;
   const stageClockProvider = useCallback(() => {
     const preview = seekPreviewRef.current;
     if (preview.active && preview.time !== null) return Math.max(0, preview.time + lyricsOffsetRef.current);
-    // Local playback reads its own element at 60 Hz; a remote source has no element, so it answers
-    // from the extrapolated clock, which is continuous between the samples the player can take.
-    // Both already include the lyrics offset exactly once - this is the single place that decides
-    // what time the stage is showing.
-    const reading = getPlaybackClockReading() ?? readExtrapolatedClock();
+    // Local playback reads its own element at 60 Hz; YouTube answers from the extrapolated clock,
+    // which is continuous between the samples the player can take. Picked by the song's source,
+    // not by "whichever answers first": the app-wide <audio> element always answers, with 0 for a
+    // YouTube song, which froze the stage (playback/stageClock.ts). Neither reading includes the
+    // lyrics offset - this is the single place that adds it.
+    const reading = readSourceStageClock(songSourceRef.current);
     return reading === null ? null : Math.max(0, reading + lyricsOffsetRef.current);
   }, []);
 
@@ -458,6 +462,7 @@ export default function Player() {
   const { publishing: obsStagePublishing } = useObsStagePublisher({
     visualizerMode: activeVisualizer,
     backgroundMode,
+    latentColor,
     visualizerTunings,
     theme: currentTheme,
     lyrics: stageLines,
@@ -645,11 +650,13 @@ export default function Player() {
                   theme={currentTheme}
                   visualizerMode={activeVisualizer}
                   coverUrl={currentSong.coverUrl}
+                  seed={`${currentSong.source}:${currentSong.id}`}
                   songTitle={currentSong.title}
                   songArtist={activeArtist}
                   onSeekLine={seek}
                   onResyncLine={resyncLyricLine}
                   backgroundMode={backgroundMode}
+                  latentColor={latentColor}
                   visualizerTunings={visualizerTunings}
                   isPlayerChromeHidden={false}
                   settingsOpen={displayMode === 'stage' && showTuning}
@@ -668,6 +675,8 @@ export default function Player() {
                 onClose={() => setShowTuning(false)}
                 backgroundMode={backgroundMode}
                 onBackgroundModeChange={setBackgroundMode}
+                latentColor={latentColor}
+                onLatentColorChange={setLatentColor}
                 tunings={visualizerTunings}
                 onTuningsChange={(next) => setVisualizerTunings(next)}
               />
@@ -847,6 +856,8 @@ export default function Player() {
               onAutoVisualizerChange: setAutoVisualizer,
               backgroundMode,
               onBackgroundModeChange: setBackgroundMode,
+              latentColor,
+              onLatentColorChange: setLatentColor,
               onOpenFullTuning: () => { setIsPanelOpen(false); setShowTuning(true); },
             }}
             queue={{

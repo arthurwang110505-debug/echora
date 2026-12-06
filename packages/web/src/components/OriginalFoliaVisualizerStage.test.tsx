@@ -111,6 +111,25 @@ describe('OriginalFoliaVisualizerStage render boundary', () => {
     expect(renderer.lastProps?.currentLineIndex).toBe(1);
   });
 
+  it('hands the visualizers a song identity, preferring the explicit seed', async () => {
+    // 镜台 tells a song change from a re-render by this seed; without one it cut on every line.
+    await render(baseProps({ seed: 'local:42' }));
+    expect(renderer.lastProps?.seed).toBe('local:42');
+
+    await render(baseProps({ seed: undefined, songTitle: 'Song', songArtist: 'Artist' }));
+    expect(renderer.lastProps?.seed).toBe('Song|Artist');
+  });
+
+  it('hands Latent the custom colour, and nothing extra while following the cover', async () => {
+    await render(baseProps({ backgroundMode: 'latent', latentColor: '#F26419' }));
+    const tuning = (renderer.lastProps?.background as { latent?: { tuning?: Record<string, unknown> } }).latent?.tuning;
+    expect(tuning?.colorSource).toBe('custom');
+    expect(tuning?.customColor).toBe('#F26419');
+
+    await render(baseProps({ backgroundMode: 'latent', latentColor: null }));
+    expect(renderer.lastProps?.background).toEqual({ mode: 'latent' });
+  });
+
   it('still calls the latest seek callback through its stable stand-in', async () => {
     const first = vi.fn();
     const latest = vi.fn();

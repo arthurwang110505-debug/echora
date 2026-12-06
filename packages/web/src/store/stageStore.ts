@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { normalizeHexColor } from '../utils/latentColor';
 
 const STAGE_PREFS_KEY = 'echora.stage-prefs';
 const LYRICS_OFFSETS_KEY = 'echora.lyrics-offsets';
@@ -16,6 +17,11 @@ export type StagePrefs = {
    * line, so it has to be asked for.
    */
   lyricsIsland: boolean;
+  /**
+   * The Latent background's colour as `#RRGGBB`, or null to follow the cover art (the default).
+   * Stored outside `visualizerTunings`, which is keyed by lyric visualizer, not by background.
+   */
+  latentColor: string | null;
 };
 
 const DEFAULT_PREFS: StagePrefs = {
@@ -25,6 +31,7 @@ const DEFAULT_PREFS: StagePrefs = {
   visualizerTunings: {},
   transparentBackground: false,
   lyricsIsland: false,
+  latentColor: null,
 };
 
 const readJson = <T,>(key: string, fallback: T): T => {
@@ -57,6 +64,8 @@ type StageState = StagePrefs & {
   setAutoVisualizer: (autoVisualizer: boolean) => void;
   setTransparentBackground: (transparentBackground: boolean) => void;
   setLyricsIsland: (lyricsIsland: boolean) => void;
+  /** Takes anything pasted; an unreadable value is ignored, null returns to the cover colours. */
+  setLatentColor: (latentColor: string | null) => void;
   setVisualizerTunings: (visualizerTunings: Record<string, unknown> | ((current: Record<string, unknown>) => Record<string, unknown>)) => void;
   setLyricsOffset: (key: string, offsetSeconds: number) => void;
   getLyricsOffset: (key: string) => number;
@@ -70,6 +79,7 @@ const persistPrefs = (state: StageState) => {
     visualizerTunings: state.visualizerTunings,
     transparentBackground: state.transparentBackground,
     lyricsIsland: state.lyricsIsland,
+    latentColor: state.latentColor,
   });
 };
 
@@ -83,6 +93,8 @@ export const useStageStore = create<StageState>((set, get) => {
     visualizerTunings: storedPrefs.visualizerTunings && typeof storedPrefs.visualizerTunings === 'object'
       ? storedPrefs.visualizerTunings
       : {},
+    // Hand-edited or older storage must not reach a shader as a colour it cannot parse.
+    latentColor: normalizeHexColor(storedPrefs.latentColor),
     lyricsOffsets,
     setActiveVisualizer: (activeVisualizer) => {
       set({ activeVisualizer });
@@ -98,6 +110,13 @@ export const useStageStore = create<StageState>((set, get) => {
     },
     setLyricsIsland: (lyricsIsland) => {
       set({ lyricsIsland });
+      persistPrefs(get());
+    },
+    setLatentColor: (latentColor) => {
+      const next = latentColor === null ? null : normalizeHexColor(latentColor);
+      if (latentColor !== null && next === null) return;
+      if (next === get().latentColor) return;
+      set({ latentColor: next });
       persistPrefs(get());
     },
     setAutoVisualizer: (autoVisualizer) => {

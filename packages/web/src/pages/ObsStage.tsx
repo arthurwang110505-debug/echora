@@ -3,6 +3,7 @@ import { Suspense, useCallback, useMemo } from 'react';
 import { buildObsStageOverlayUrl, parseObsStageOverlayParams, resolveObsStageLineIndex, resolveObsStageTime } from '../obs/protocol';
 import { useObsStageSource } from '../obs/useObsStageSource';
 import { useObsStageStore } from '../store/obsStageStore';
+import { normalizeHexColor } from '../utils/latentColor';
 
 // src/pages/ObsStage.tsx
 //
@@ -90,6 +91,7 @@ const ObsStage: React.FC = () => {
                     songArtist={config.song?.artist}
                     onSeekLine={noopSeek}
                     backgroundMode={config.backgroundMode}
+                    latentColor={normalizeHexColor(config.latentColor)}
                     visualizerTunings={config.visualizerTunings}
                     isPlayerChromeHidden
                     settingsOpen={false}
