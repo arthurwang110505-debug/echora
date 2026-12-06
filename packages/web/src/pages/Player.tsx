@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Song } from '@echora/core';
+import { searchLrcLib, type Song } from '@echora/core';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ArrowRight, Minimize2, Sparkles } from 'lucide-react';
@@ -92,6 +92,8 @@ export default function Player() {
     playbackState,
     localError,
     importLyricsText,
+    applyLrcLibTrack,
+    rematchLyrics,
     nudgeVolume,
     toggleMute,
     loopMode,
@@ -403,9 +405,10 @@ export default function Player() {
     );
   }
 
-  const activeArtist = typeof currentSong.artists[0] === 'string'
+  const currentSongArtistName = typeof currentSong.artists[0] === 'string'
     ? currentSong.artists[0]
-    : currentSong.artists[0]?.name || t('player.unknownArtist');
+    : currentSong.artists[0]?.name || '';
+  const activeArtist = currentSongArtistName || t('player.unknownArtist');
 
   const displayedTime = (isSeeking && seekPreviewTime !== null) ? seekPreviewTime : currentTime;
   const displayedLyricsTime = Math.max(0, displayedTime + lyricsOffsetSeconds);
@@ -804,13 +807,20 @@ export default function Player() {
               lyricsOffsetSeconds,
               lyricsOffsetLabel,
               origin: currentLyrics?.origin,
-              onMatchOnline: () => { if (currentSong) void fetchLyrics(currentSong); },
+              onMatchOnline: () => { void rematchLyrics(); },
               onImportLyrics: importLyricsText,
               onAdjustOffset: adjustStageLyricsOffset,
               onResetOffset: resetStageLyricsOffset,
               segmentation,
               activeLineSplit,
               activeLineText: activeStageLine?.fullText ?? null,
+              manualSearch: currentSong ? {
+                songTitle: currentSong.title,
+                songArtist: currentSongArtistName,
+                songDuration: currentSong.durationMs ? currentSong.durationMs / 1000 : undefined,
+                onSearch: (query, signal) => searchLrcLib(query, { signal }),
+                onApply: applyLrcLibTrack,
+              } : undefined,
             }}
             controls={{
               // Volume is chrome-only furniture; the stage keeps it keyboard-only (↑ / ↓ / M).

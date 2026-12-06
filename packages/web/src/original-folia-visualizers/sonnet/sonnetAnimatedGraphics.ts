@@ -29,6 +29,9 @@ export class AnimatedGraphics {
     private staggerScheduled = false;
     private staticPrefixCount = 0;
     private lastRawProgress: number | null = null;
+    // What the layers currently show: the clamped progress and how many commands were recorded.
+    private drawnProgress = Number.NaN;
+    private drawnCommandCount = -1;
 
     constructor(pixi: PixiModule) {
         this.display = new pixi.Container();
@@ -253,6 +256,13 @@ export class AnimatedGraphics {
     update(rawProgress: number) {
         if (!this.staggerScheduled) this.scheduleStagger();
         const safeProgress = Number.isFinite(rawProgress) ? Math.min(1, Math.max(0, rawProgress)) : 0;
+        // Upstream (75804bfa): every command's window sits inside 0..1, so an unchanged clamped
+        // progress draws the same picture. Once a shot has fully drawn in - or while it holds
+        // before its first stroke - re-clearing and re-tessellating it every frame is pure waste.
+        // Recording another command makes the cached picture stale.
+        if (safeProgress === this.drawnProgress && this.commands.length === this.drawnCommandCount) return;
+        this.drawnProgress = safeProgress;
+        this.drawnCommandCount = this.commands.length;
 
         // Direct seeks can move backward. Invalidate only the completed-command cache;
         // the deterministic command schedule still produces the same frame afterward.

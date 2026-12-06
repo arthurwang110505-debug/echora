@@ -10,3 +10,10 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+// lucide's own name -> loader map, imported by utils/lucideIconResolver.ts. The package ships it
+// without a declaration file.
+declare module 'lucide-react/dist/esm/dynamicIconImports.mjs' {
+  const dynamicIconImports: Record<string, () => Promise<unknown>>;
+  export default dynamicIconImports;
+}

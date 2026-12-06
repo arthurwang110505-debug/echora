@@ -1,0 +1,37 @@
+// Ported from Project Folia (AGPL-3.0) — https://github.com/chthollyphile/folia-major
+// Upstream: test/unit/visualizer/sonnetGuides.test.ts (a82d000d)
+//
+import { describe, expect, it } from 'vitest';
+import type { SonnetSemanticSegment } from '../types';
+import { resolveSonnetGuideCue } from '../sonnetGuides';
+
+// test/unit/visualizer/sonnetGuides.test.ts
+// Ensures every semantic text cue receives a short visual lead before its first glyph.
+const segment = (startTime: number, endTime: number): SonnetSemanticSegment => ({
+    text: '光',
+    startOffset: 0,
+    endOffset: 1,
+    startTime,
+    endTime,
+    wordIndices: [0],
+    graphemes: [{ char: '光', startTime, endTime }],
+    isWordLike: true,
+});
+
+describe('Sonnet guide cues', () => {
+    it('starts before text and overlaps only the initial arrival moment', () => {
+        const source = segment(3, 4);
+        const cue = resolveSonnetGuideCue(source);
+
+        expect(cue.startTime).toBeLessThan(source.startTime);
+        expect(source.startTime - cue.startTime).toBeGreaterThanOrEqual(0.2);
+        expect(cue.endTime).toBeCloseTo(source.startTime + 0.65);
+    });
+
+    it('caps guide lead time for long semantic segments', () => {
+        const source = segment(10, 20);
+        const cue = resolveSonnetGuideCue(source);
+
+        expect(source.startTime - cue.startTime).toBeCloseTo(0.38);
+    });
+});

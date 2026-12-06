@@ -81,7 +81,7 @@ describe('Sonnet Pixi resource lifecycle', () => {
         sceneContainer.addChild(tree.root);
         const runtime = Object.assign(Object.create(SonnetPixiRuntime.prototype), {
             sceneContainer,
-            outroBlurScene: null,
+            outroBlur: { isOn: () => false, clear: () => undefined },
         });
         const scene = { container: tree.root, shots: [{ haloLayer: tree.branch }], postProcessFilters: [] };
 
