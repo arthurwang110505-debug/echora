@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { searchLrcLib, type Song } from '@echora/core';
+import { searchLrcLib, type Line, type Song } from '@echora/core';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ArrowRight, Minimize2, Sparkles } from 'lucide-react';
@@ -42,6 +42,8 @@ import { useAiThemeGeneration } from '../hooks/useAiThemeGeneration';
 import { usePlayerShortcuts } from '../hooks/usePlayerShortcuts';
 import { isFileAudioSource } from '../utils/sourceState';
 
+
+const EMPTY_STAGE_LINES: Line[] = [];
 const OriginalFoliaVisualizerStage = lazyWithRetry(
   () => import('../components/OriginalFoliaVisualizerStage'),
   'stage-visualizer',
@@ -333,7 +335,8 @@ export default function Player() {
   // One memo here feeds every visualizer and the overlay, which is why the override is applied at
   // this level rather than inside each mode.
   const segmentedLyrics = useSegmentedLyrics();
-  const stageLines = segmentedLyrics?.lines || [];
+  // A shared empty list, not a fresh `[]` per render: the stage memoises on this identity.
+  const stageLines = segmentedLyrics?.lines || EMPTY_STAGE_LINES;
   // Same adapter the stage uses; the island renders under the visualizer graph's Theme contract.
   // Keyed on the theme: a theme switch has to reach the overlay too.
   const islandTheme = useMemo(() => toOriginalTheme(currentTheme), [currentTheme]);

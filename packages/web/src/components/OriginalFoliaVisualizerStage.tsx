@@ -2,6 +2,7 @@ import {
   Component,
   type ErrorInfo,
   type ReactNode,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -306,6 +307,20 @@ export default function OriginalFoliaVisualizerStage({
   timeProviderRef.current = timeProvider;
   fallbackBandsRef.current = audioBands;
 
+  // Paused, the frame loop below does not run, so a seek (or a lyrics-offset nudge) would leave the
+  // visualizer on the old time. Write the prop through instead; playing, the loop owns the value.
+  useEffect(() => {
+    if (!isPlaying) currentTime.set(safeDisplayedTime);
+  }, [currentTime, isPlaying, safeDisplayedTime]);
+
+  // Stable stand-ins for the host's callbacks: the player recreates them on every render.
+  const onSeekLineRef = useRef(onSeekLine);
+  const onResyncLineRef = useRef(onResyncLine);
+  onSeekLineRef.current = onSeekLine;
+  onResyncLineRef.current = onResyncLine;
+  const handleSeekLine = useCallback((time: number) => onSeekLineRef.current?.(time), []);
+  const handleResyncLine = useCallback((time: number) => onResyncLineRef.current?.(time), []);
+
   useEffect(() => {
     const toMotionBandValue = (value: number) => {
       const safeValue = Number.isFinite(value) ? Math.max(0, value) : 0;
@@ -363,6 +378,69 @@ export default function OriginalFoliaVisualizerStage({
     };
   }, [audioPower, bass, currentTime, isPlaying, lowMid, mid, treble, vocal]);
 
+  // The visualizer element is memoised, and this is the main thing keeping a stage smooth.
+  //
+  // This component re-renders on every clock tick: the player passes `displayedTime` as a number and
+  // re-renders the whole page on every store write (YouTube Music writes the clock every 50 ms, local
+  // and demo playback every 100 ms). Every visualizer already reads time from the `currentTime`
+  // MotionValue the loop above writes, as upstream Folia does - upstream's player never re-renders the
+  // stage for a tick. Rebuilding the element each time re-rendered the whole mode 10-20 times a
+  // second anyway, which for 镜台 (diorama) means reconciling its React Three Fiber scene - a mesh
+  // per lyric unit - on the main thread the WebGL frames share. An identical element lets React skip
+  // the subtree; it now re-renders when something it shows actually changed (the line, the lyrics,
+  // the theme, a tuning).
+  const currentLineIndex = Math.max(
+    0,
+    Math.min(activeLineIndex, Math.max(0, originalLines.length - 1)),
+  );
+  const background = useMemo(() => ({ mode: backgroundMode as any }), [backgroundMode]);
+  const hasSeekLine = Boolean(onSeekLine);
+  const hasResyncLine = Boolean(onResyncLine);
+  const visualizer = useMemo(() => (
+    <OriginalVisualizerRenderer
+      mode={mode}
+      currentTime={currentTime}
+      currentLineIndex={currentLineIndex}
+      lines={originalLines}
+      theme={originalTheme}
+      subtitleTheme={originalTheme}
+      audioPower={audioPower}
+      audioBands={bands}
+      background={background}
+      visualizerTunings={visualizerTunings as any}
+      showText
+      songTitle={songTitle}
+      songArtist={songArtist}
+      coverUrl={coverUrl}
+      paused={!isPlaying}
+      isPlayerChromeHidden={isPlayerChromeHidden}
+      onLyricLineSeek={hasSeekLine ? handleSeekLine : undefined}
+      onLyricLineResync={hasResyncLine ? handleResyncLine : undefined}
+      lyricsFontScale={1}
+      subtitleFontScale={1}
+      visualizerOpacity={1}
+    />
+  ), [
+    audioPower,
+    background,
+    bands,
+    coverUrl,
+    currentLineIndex,
+    currentTime,
+    handleResyncLine,
+    handleSeekLine,
+    hasResyncLine,
+    hasSeekLine,
+    isPlayerChromeHidden,
+    isPlaying,
+    mode,
+    originalLines,
+    originalTheme,
+    songArtist,
+    songTitle,
+    visualizerTunings,
+  ]);
+
   return (
     <div
       className="relative h-full min-h-0 w-full overflow-hidden"
@@ -381,32 +459,7 @@ export default function OriginalFoliaVisualizerStage({
           )
         }
       >
-        <OriginalVisualizerRenderer
-          mode={mode}
-          currentTime={currentTime}
-          currentLineIndex={Math.max(
-            0,
-            Math.min(activeLineIndex, Math.max(0, originalLines.length - 1)),
-          )}
-          lines={originalLines}
-          theme={originalTheme}
-          subtitleTheme={originalTheme}
-          audioPower={audioPower}
-          audioBands={bands}
-          background={{ mode: backgroundMode as any }}
-          visualizerTunings={visualizerTunings as any}
-          showText
-          songTitle={songTitle}
-          songArtist={songArtist}
-          coverUrl={coverUrl}
-          paused={!isPlaying}
-          isPlayerChromeHidden={isPlayerChromeHidden}
-          onLyricLineSeek={onSeekLine}
-          onLyricLineResync={onResyncLine}
-          lyricsFontScale={1}
-          subtitleFontScale={1}
-          visualizerOpacity={1}
-        />
+        {visualizer}
       </SceneErrorBoundary>
     </div>
   );

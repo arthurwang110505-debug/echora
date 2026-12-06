@@ -103,6 +103,8 @@ __echoraStageProbe.end()
 | `frames >20ms` | 少於總影格的 1 % | 掉格比例 |
 | `stalls >100ms` | 0（或只在換歌那一瞬間） | 讀起來會是「卡一下」的凍結 |
 | 計數表的 `max (ms)` | `sonnet.sceneBuild` 應該 < 50 ms | 一個段落的排版＋建 Pixi Text 的成本 |
+| `diorama.render` 的 `count` | 約等於「播過的歌詞行數 + 少數幾次」 | 鏡台 React 樹重繪次數；若接近 `時長(秒) × 10~20`，表示又被時鐘每拍重繪拖著跑 |
+| `diorama.shaderLink` 的 `max (ms)` | 只出現一次，在進入鏡台時 | 首幀前一次編譯所有 shader 的成本（上游 `FirstFrame`），之後不該再有零星的 link 卡頓 |
 
 如果 `stalls` 的發生時間點對得上「換歌」「拖滑桿」「切模式」，那問題就在那條路徑上 ——
 把 `at+t` 跟操作對起來看，比記「哪一段好像卡卡的」精確得多。
@@ -149,7 +151,8 @@ pnpm bench
 ## 四、還沒做（同一條路線上的後續）
 
 1. **畫面級探針**：目前只有主執行緒節奏 + 引擎回報的計數。上游還有在瀏覽器裡量 render count 的
-   probes；Echora 之後可以把 `probeSpan` 加進更多模式（canvas 2D 系的排版、diorama 的轉場）。
+   probes；Echora 已在鏡台加了 `diorama.render`（重繪計數）與 `diorama.shaderLink`（首幀編譯），
+   之後可以把 `probeSpan` 加進更多模式（canvas 2D 系的排版、diorama 的轉場）。
 2. **`songHandover` 的溢位保護**：上游在溶解之外還有一層 wall-clock 保護，處理「新場景建置比
    溶解還久」的情況；目前溶解結束就是結束。
 3. **`mod()` / `setModulation`**（Folium 模組的可調參數）與 `transparentBackground`。
