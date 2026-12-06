@@ -3,6 +3,7 @@ import { Heart, Moon, Repeat, Repeat1, RepeatOff, Sparkle, Sparkles, Sun } from 
 import VolumeControl from '../../VolumeControl';
 import ModeStepperRow from './ModeStepperRow';
 import { BACKGROUND_OPTIONS, VISUALIZER_OPTIONS } from './stageOptions';
+import LatentColorPicker from './LatentColorPicker';
 
 // src/components/player/panel/ControlsTab.tsx
 // 播放控制 tab, laid out like upstream:
@@ -44,6 +45,9 @@ export type ControlsTabProps = {
   onAutoVisualizerChange: (enabled: boolean) => void;
   backgroundMode: string;
   onBackgroundModeChange: (mode: string) => void;
+  /** Latent's custom colour; the swatches only show while Latent is the background. */
+  latentColor?: string | null;
+  onLatentColorChange?: (color: string | null) => void;
   onOpenFullTuning: () => void;
 };
 
@@ -75,6 +79,8 @@ export default function ControlsTab({
   onAutoVisualizerChange,
   backgroundMode,
   onBackgroundModeChange,
+  latentColor = null,
+  onLatentColorChange,
   onOpenFullTuning,
 }: ControlsTabProps) {
   const { t } = useTranslation();
@@ -173,6 +179,11 @@ export default function ControlsTab({
             moreLabel={t('panel.fullLyricsSettings')}
             onOpenMore={onOpenFullTuning}
           />
+          {backgroundMode === 'latent' && onLatentColorChange && (
+            <div className="pt-2">
+              <LatentColorPicker value={latentColor} onChange={onLatentColorChange} />
+            </div>
+          )}
         </div>
       </div>
 

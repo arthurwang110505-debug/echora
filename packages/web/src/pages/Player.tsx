@@ -115,6 +115,8 @@ export default function Player() {
   const setAutoVisualizer = useStageStore(state => state.setAutoVisualizer);
   const backgroundMode = useStageStore(state => state.backgroundMode);
   const setBackgroundMode = useStageStore(state => state.setBackgroundMode);
+  const latentColor = useStageStore(state => state.latentColor);
+  const setLatentColor = useStageStore(state => state.setLatentColor);
   const visualizerTunings = useStageStore(state => state.visualizerTunings);
   const setVisualizerTunings = useStageStore(state => state.setVisualizerTunings);
   const lyricsOffsets = useStageStore(state => state.lyricsOffsets);
@@ -460,6 +462,7 @@ export default function Player() {
   const { publishing: obsStagePublishing } = useObsStagePublisher({
     visualizerMode: activeVisualizer,
     backgroundMode,
+    latentColor,
     visualizerTunings,
     theme: currentTheme,
     lyrics: stageLines,
@@ -653,6 +656,7 @@ export default function Player() {
                   onSeekLine={seek}
                   onResyncLine={resyncLyricLine}
                   backgroundMode={backgroundMode}
+                  latentColor={latentColor}
                   visualizerTunings={visualizerTunings}
                   isPlayerChromeHidden={false}
                   settingsOpen={displayMode === 'stage' && showTuning}
@@ -671,6 +675,8 @@ export default function Player() {
                 onClose={() => setShowTuning(false)}
                 backgroundMode={backgroundMode}
                 onBackgroundModeChange={setBackgroundMode}
+                latentColor={latentColor}
+                onLatentColorChange={setLatentColor}
                 tunings={visualizerTunings}
                 onTuningsChange={(next) => setVisualizerTunings(next)}
               />
@@ -850,6 +856,8 @@ export default function Player() {
               onAutoVisualizerChange: setAutoVisualizer,
               backgroundMode,
               onBackgroundModeChange: setBackgroundMode,
+              latentColor,
+              onLatentColorChange: setLatentColor,
               onOpenFullTuning: () => { setIsPanelOpen(false); setShowTuning(true); },
             }}
             queue={{

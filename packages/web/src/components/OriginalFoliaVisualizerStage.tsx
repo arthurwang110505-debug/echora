@@ -15,6 +15,7 @@ import { sampleLocalAudioBands } from "../playback/localAudioAnalyser";
 import { beginStageProbe, endStageProbe, installStageProbeGlobals } from "../utils/stageProbe";
 import OriginalVisualizerRenderer from "./OriginalVisualizerRendererProxy";
 import { toOriginalTheme } from '../original-folia-visualizers/themeAdapter';
+import { DEFAULT_LATENT_BACKGROUND_TUNING } from '../types';
 
 type OriginalMode =
   | "classic"
@@ -62,6 +63,8 @@ interface Props {
     treble: number;
   };
   backgroundMode?: string;
+  /** Latent background colour (`#RRGGBB`); unset follows the cover art. */
+  latentColor?: string | null;
   visualizerTunings?: Record<string, unknown>;
   isPlayerChromeHidden?: boolean;
   settingsOpen?: boolean;
@@ -243,6 +246,7 @@ export default function OriginalFoliaVisualizerStage({
   onResyncLine,
   audioBands,
   backgroundMode = "latent",
+  latentColor = null,
   visualizerTunings,
   isPlayerChromeHidden = false,
   settingsOpen = false,
@@ -403,7 +407,13 @@ export default function OriginalFoliaVisualizerStage({
     0,
     Math.min(activeLineIndex, Math.max(0, originalLines.length - 1)),
   );
-  const background = useMemo(() => ({ mode: backgroundMode as any }), [backgroundMode]);
+  // Latent reads its colour from `latent.tuning`; every other field stays at upstream's default.
+  const background = useMemo(() => ({
+    mode: backgroundMode as any,
+    ...(latentColor
+      ? { latent: { tuning: { ...DEFAULT_LATENT_BACKGROUND_TUNING, colorSource: 'custom' as const, customColor: latentColor } } }
+      : {}),
+  }), [backgroundMode, latentColor]);
   const songSeed = seed ?? (songTitle || songArtist ? `${songTitle ?? ''}|${songArtist ?? ''}` : undefined);
   const hasSeekLine = Boolean(onSeekLine);
   const hasResyncLine = Boolean(onResyncLine);

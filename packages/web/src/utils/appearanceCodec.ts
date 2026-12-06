@@ -262,6 +262,7 @@ const compressLatentBackground = (t: any): any => ({
     mw: t.meshSwirl,
     oe: t.overlayEnabled,
     oo: t.overlayOpacity,
+    cc: t.customColor,
 });
 const decompressLatentBackground = (o: any): any => ({
     displayMode: o.dm || DEFAULT_LATENT_BACKGROUND_TUNING.displayMode,
@@ -282,6 +283,7 @@ const decompressLatentBackground = (o: any): any => ({
     meshSwirl: o.mw !== undefined ? o.mw : DEFAULT_LATENT_BACKGROUND_TUNING.meshSwirl,
     overlayEnabled: o.oe !== undefined ? o.oe : DEFAULT_LATENT_BACKGROUND_TUNING.overlayEnabled,
     overlayOpacity: o.oo !== undefined ? o.oo : DEFAULT_LATENT_BACKGROUND_TUNING.overlayOpacity,
+    ...(typeof o.cc === 'string' ? { customColor: o.cc } : {}),
 });
 
 const compressMonet = (t: any): any => ({
