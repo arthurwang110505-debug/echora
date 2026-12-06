@@ -177,7 +177,9 @@
     "obsPublishing": "輸出中",
     "stateConnected": "已連線",
     "stateSyncing": "同步中…",
-    "stateExpired": "授權已過期，請重新登入"
+    "stateExpired": "授權已過期，請重新登入",
+    "linkSource": "YouTube 連結",
+    "link": "連結"
   },
   "panel": {
     "toggleAria": "展開控制面板",

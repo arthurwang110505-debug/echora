@@ -177,7 +177,9 @@
     "obsPublishing": "On air",
     "stateConnected": "Connected",
     "stateSyncing": "Syncing…",
-    "stateExpired": "Authorization expired — sign in again"
+    "stateExpired": "Authorization expired — sign in again",
+    "linkSource": "YouTube link",
+    "link": "Link"
   },
   "panel": {
     "toggleAria": "Expand the control panel",
