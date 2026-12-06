@@ -21,8 +21,9 @@
 //   - the store keeps its ~4 Hz `currentTime` for everything that wants a low-frequency value
 //     (progress text, Media Session, the playback snapshot). Those must not become 60 Hz.
 //
-// It only answers for the element it was given. A visualizer source (YouTube, Spotify) has no
-// `<audio>` element, so the reader reports "no clock" and the stage keeps using its prop.
+// It only answers for the element it was given - and that element is mounted for the whole app, so
+// during a YouTube or Spotify song it still answers (0, with no source loaded). Callers must choose
+// this clock by the song's source, not by whether it answers: see stageClock.ts.
 
 let clockElement: HTMLAudioElement | null = null;
 

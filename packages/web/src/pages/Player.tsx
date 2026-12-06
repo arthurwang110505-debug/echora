@@ -18,8 +18,7 @@ import { pickAutoVisualizerMode, resolveStageAudioBands, visualizerEnergy } from
 import { useObsStagePublisher } from '../obs/useObsStagePublisher';
 import { useLineSplitPreview, useLyricSegmentation, useSegmentedLyrics } from '../hooks/useLyricSegmentation';
 import { sampleLocalAudioBands } from '../playback/localAudioAnalyser';
-import { getPlaybackClockReading } from '../playback/playbackClock';
-import { readExtrapolatedClock } from '../playback/extrapolatedClock';
+import { readSourceStageClock } from '../playback/stageClock';
 import { useStageMotionTime } from '../playback/useStageMotionTime';
 import LyricsIsland from '../original-folia-visualizers/island/LyricsIsland';
 import { toOriginalTheme } from '../original-folia-visualizers/themeAdapter';
@@ -433,14 +432,17 @@ export default function Player() {
   seekPreviewRef.current = { active: isSeeking, time: seekPreviewTime };
   const lyricsOffsetRef = useRef(lyricsOffsetSeconds);
   lyricsOffsetRef.current = lyricsOffsetSeconds;
+  const songSourceRef = useRef(currentSong.source);
+  songSourceRef.current = currentSong.source;
   const stageClockProvider = useCallback(() => {
     const preview = seekPreviewRef.current;
     if (preview.active && preview.time !== null) return Math.max(0, preview.time + lyricsOffsetRef.current);
-    // Local playback reads its own element at 60 Hz; a remote source has no element, so it answers
-    // from the extrapolated clock, which is continuous between the samples the player can take.
-    // Both already include the lyrics offset exactly once - this is the single place that decides
-    // what time the stage is showing.
-    const reading = getPlaybackClockReading() ?? readExtrapolatedClock();
+    // Local playback reads its own element at 60 Hz; YouTube answers from the extrapolated clock,
+    // which is continuous between the samples the player can take. Picked by the song's source,
+    // not by "whichever answers first": the app-wide <audio> element always answers, with 0 for a
+    // YouTube song, which froze the stage (playback/stageClock.ts). Neither reading includes the
+    // lyrics offset - this is the single place that adds it.
+    const reading = readSourceStageClock(songSourceRef.current);
     return reading === null ? null : Math.max(0, reading + lyricsOffsetRef.current);
   }, []);
 

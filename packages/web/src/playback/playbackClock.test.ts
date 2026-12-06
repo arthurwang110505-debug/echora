@@ -28,8 +28,9 @@ describe('playback clock', () => {
     expect(getPlaybackClockReading()).toBe(12.517);
   });
 
-  // A remote source (YouTube, Spotify) never registers an element, so the stage must fall back to
-  // its prop rather than freezing at zero.
+  // Unmount clears the slot. Note this is NOT how a remote song gets "no clock": the element is
+  // mounted for the whole app and reads 0 during a YouTube song, so the player picks the clock by
+  // source instead (stageClock.ts).
   it('answers null again once the element is unregistered', () => {
     setPlaybackClockElement(fakeElement(4));
     expect(getPlaybackClockReading()).toBe(4);
