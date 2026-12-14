@@ -636,6 +636,7 @@ export default function Player() {
                 songTitle={currentSong.title}
                 songArtist={activeArtist}
                 displayedTime={displayedLyricsTime}
+                duration={duration}
                 isPlaying={isPlaying}
                 theme={currentTheme}
               />

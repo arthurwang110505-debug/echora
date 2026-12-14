@@ -924,8 +924,17 @@
 
 :root[data-motion="reduced"] .echora-skeleton-block::after { animation: none !important; transform: translate3d(0, 0, 0) !important; }
 
-/* Lyricless music gets a dedicated soundscape instead of an empty lyric stage. */
+/* Lyric-less music gets a dedicated soundscape instead of an empty lyric stage.
+   One scene, four layers: a blurred sleeve wash, drifting aurora, dust, and a levitating
+   artwork ringed by a spectrum halo. The component's rAF loop drives --soundscape-beat,
+   --soundscape-energy, --soundscape-pointer-x/y and each halo bar's --v; CSS only owns the
+   ambient drift, so the scene keeps breathing between audio frames without two motions
+   fighting over the same property. */
 .soundscape-stage {
+  --soundscape-beat: 0;
+  --soundscape-energy: 0;
+  --soundscape-pointer-x: 0;
+  --soundscape-pointer-y: 0;
   position: relative;
   display: flex;
   min-height: min(66vh, 42rem);
@@ -936,150 +945,471 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: var(--soundscape-bg, #07090e);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 28px 90px rgba(0, 0, 0, 0.3);
+  animation: soundscapeStageIn 900ms var(--ease-out-smooth) both;
 }
 
 .soundscape-backdrop,
-.soundscape-particles {
+.soundscape-dust {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
 
-.soundscape-backdrop { z-index: -3; }
+.soundscape-backdrop { z-index: -4; }
 .soundscape-backdrop-art {
   position: absolute;
-  inset: -12%;
-  width: 124%;
-  height: 124%;
+  inset: -14%;
+  width: 128%;
+  height: 128%;
   object-fit: cover;
-  opacity: 0.31;
-  filter: blur(42px) saturate(1.35);
-  transform: scale(1.08);
+  opacity: 0.34;
+  filter: blur(46px) saturate(1.5) brightness(0.82);
+  transform: scale(1.06);
+  animation: soundscapeBackdropDrift 36s var(--ease-ambient) infinite alternate;
+  transition: filter 900ms var(--ease-out-smooth), opacity 900ms var(--ease-out-smooth);
 }
+
+/* Two aurora lobes rather than the old uniform glow, screened over the wash. Their opacity rides
+   the smoothed stage energy, so loud passages visibly lift the room. */
+.soundscape-aurora {
+  position: absolute;
+  width: 62%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  filter: blur(74px);
+  mix-blend-mode: screen;
+  opacity: calc(0.24 + var(--soundscape-energy) * 0.3);
+  transition: opacity 600ms var(--ease-out-smooth);
+}
+.soundscape-aurora-a {
+  left: -6%;
+  top: -8%;
+  background: radial-gradient(circle, var(--soundscape-accent), transparent 68%);
+  animation: soundscapeAuroraA 24s var(--ease-ambient) infinite alternate;
+}
+.soundscape-aurora-b {
+  right: -8%;
+  bottom: -12%;
+  background: radial-gradient(circle, var(--soundscape-primary), transparent 68%);
+  animation: soundscapeAuroraB 31s var(--ease-ambient) infinite alternate;
+}
+
 .soundscape-wash {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--soundscape-accent) 24%, transparent), transparent 27%),
-    linear-gradient(135deg, rgba(4, 10, 16, 0.72), rgba(5, 8, 18, 0.94));
+    radial-gradient(circle at 50% 44%, color-mix(in srgb, var(--soundscape-accent) 15%, transparent), transparent 36%),
+    linear-gradient(162deg, rgba(4, 9, 15, 0.56), rgba(4, 7, 14, 0.92));
 }
-.soundscape-glow {
+.soundscape-vignette {
   position: absolute;
-  width: min(45vw, 34rem);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  filter: blur(68px);
-  opacity: 0.22;
-  animation: soundscapeDrift 17s var(--ease-ambient) infinite alternate;
+  inset: 0;
+  background: radial-gradient(circle at 50% 46%, transparent 33%, rgba(2, 5, 10, 0.62) 100%);
 }
-.soundscape-glow-primary { left: -10%; top: -22%; background: var(--soundscape-accent); }
-.soundscape-glow-secondary { right: -12%; bottom: -24%; background: var(--soundscape-primary); animation-delay: -7s; }
+.soundscape-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.05;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.65'/%3E%3C/svg%3E");
+}
 
-.soundscape-particles { z-index: -1; }
-.soundscape-particle {
+.soundscape-dust { z-index: -2; overflow: hidden; }
+.soundscape-mote {
   position: absolute;
-  border-radius: 999px;
-  background: var(--soundscape-accent);
-  box-shadow: 0 0 14px var(--soundscape-accent);
-  opacity: 0.55;
-  animation: soundscapeParticle 8s var(--ease-ambient) infinite alternate;
+  left: var(--mote-x, 50%);
+  top: var(--mote-y, 50%);
+  width: var(--mote-size, 2px);
+  height: var(--mote-size, 2px);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--soundscape-accent) 88%, white);
+  box-shadow: 0 0 calc(4px + var(--soundscape-energy) * 14px) color-mix(in srgb, var(--soundscape-accent) 68%, transparent);
+  opacity: var(--mote-opacity, 0.4);
+  filter: blur(var(--mote-blur, 0px));
+  animation: soundscapeMote var(--mote-duration, 12s) var(--ease-ambient) var(--mote-delay, 0s) infinite alternate;
 }
-.soundscape-particle:nth-child(3n) { background: var(--soundscape-secondary); box-shadow: 0 0 14px var(--soundscape-secondary); }
+.soundscape-mote:nth-child(4n) { background: color-mix(in srgb, var(--soundscape-secondary) 80%, white); }
+.soundscape-mote:nth-child(7n) { background: color-mix(in srgb, var(--soundscape-primary) 75%, white); }
 
 .soundscape-content {
+  position: relative;
+  z-index: 1;
   display: flex;
-  width: min(100%, 54rem);
+  width: min(100%, 58rem);
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1rem;
+  gap: clamp(0.4rem, 1vh, 0.85rem);
   margin: auto;
-  padding: clamp(3rem, 8vw, 6rem) 1.5rem;
+  padding: clamp(1.25rem, 3.2vh, 3rem) 1.5rem clamp(1.5rem, 3.6vh, 3.25rem);
   text-align: center;
 }
+
 .soundscape-kicker {
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
-  color: color-mix(in srgb, var(--soundscape-accent) 90%, white);
-  font-size: 0.66rem;
+  border: 1px solid color-mix(in srgb, var(--soundscape-accent) 22%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--soundscape-accent) 7%, rgba(6, 10, 16, 0.4));
+  padding: 0.42rem 0.95rem;
+  color: color-mix(in srgb, var(--soundscape-accent) 78%, white);
+  font-size: 0.62rem;
   font-weight: 800;
   letter-spacing: 0.16em;
   text-transform: uppercase;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
-.soundscape-kicker-dot { width: 0.42rem; height: 0.42rem; border-radius: 50%; background: var(--soundscape-accent); box-shadow: 0 0 12px var(--soundscape-accent); }
-.soundscape-kicker-divider { width: 1.5rem; height: 1px; background: rgba(255, 255, 255, 0.25); }
+.soundscape-kicker-label { white-space: nowrap; }
+.soundscape-kicker-dot {
+  width: 0.4rem;
+  height: 0.4rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--soundscape-accent);
+  box-shadow: 0 0 12px var(--soundscape-accent);
+  transform: scale(calc(1 + var(--soundscape-beat) * 0.85));
+  transition: transform 120ms linear, opacity 400ms var(--ease-out-smooth);
+}
+.soundscape-kicker-divider { width: 1.3rem; height: 1px; flex: none; background: rgba(255, 255, 255, 0.22); }
+
 .soundscape-artwork-shell {
   position: relative;
   display: grid;
-  width: clamp(13rem, 30vw, 20rem);
+  /* The sleeve is the one element that can give way: on short windows the whole scene has to
+     fit without the stage cropping its own kicker and status line. */
+  width: min(30vw, 19rem, 34vh);
   aspect-ratio: 1;
   place-items: center;
-  margin: 0.75rem 0 0.35rem;
+  margin: 0.7rem 0 0.45rem;
+  perspective: 900px;
 }
+
+/* Radial spectrum: each slot is a full-size rotated frame, its bar pinned just outside the
+   sleeve. The bar's own scaleY is all the loop touches. */
+.soundscape-halo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: soundscapeHaloSpin 72s linear infinite;
+  transition: opacity 700ms var(--ease-out-smooth);
+}
+.soundscape-halo-slot {
+  position: absolute;
+  inset: 0;
+  transform: rotate(var(--angle, 0deg));
+}
+.soundscape-halo-bar {
+  position: absolute;
+  left: 50%;
+  top: -27%;
+  width: 2.5px;
+  height: 13%;
+  margin-left: -1.25px;
+  border-radius: 999px;
+  transform-origin: 50% 100%;
+  transform: scaleY(calc(0.12 + var(--v, 0.12) * 0.94));
+  opacity: calc(0.18 + var(--v, 0.12) * 0.82);
+  background: linear-gradient(to top, color-mix(in srgb, var(--soundscape-accent) 40%, transparent), var(--soundscape-accent));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--soundscape-accent) 45%, transparent);
+}
+.soundscape-halo-bar--secondary {
+  background: linear-gradient(to top, color-mix(in srgb, var(--soundscape-secondary) 36%, transparent), var(--soundscape-secondary));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--soundscape-secondary) 45%, transparent);
+}
+.soundscape-halo-bar--primary {
+  background: linear-gradient(to top, color-mix(in srgb, var(--soundscape-primary) 36%, transparent), color-mix(in srgb, var(--soundscape-primary) 70%, white));
+}
+
 .soundscape-orbit {
   position: absolute;
-  border: 1px solid color-mix(in srgb, var(--soundscape-accent) 54%, transparent);
+  border: 1px solid color-mix(in srgb, var(--soundscape-accent) 42%, transparent);
   border-radius: 50%;
-  opacity: 0.7;
+  opacity: 0.55;
   transform: rotate(-22deg) scaleY(0.34);
-  transition: transform 900ms var(--ease-out-smooth), opacity 500ms var(--ease-out-smooth);
+  transition: opacity 600ms var(--ease-out-smooth);
 }
 .soundscape-orbit-outer { inset: -16%; }
-.soundscape-orbit-inner { inset: -5%; border-color: color-mix(in srgb, var(--soundscape-secondary) 50%, transparent); transform: rotate(24deg) scaleY(0.48); }
-.soundscape-is-playing .soundscape-orbit-outer { animation: soundscapeOrbit 10s linear infinite; }
-.soundscape-is-playing .soundscape-orbit-inner { animation: soundscapeOrbitReverse 7s linear infinite; }
-.soundscape-is-paused .soundscape-orbit { opacity: 0.35; }
-.soundscape-artwork-frame {
+.soundscape-orbit-inner {
+  inset: -5%;
+  border-color: color-mix(in srgb, var(--soundscape-secondary) 38%, transparent);
+  transform: rotate(24deg) scaleY(0.48);
+}
+/* A conic arc masked to the ring's edge, orbiting the sleeve. Rotation and the ellipse scale
+   share one transform, so the arc stays glued to the outer ring. */
+.soundscape-orbit-arc {
+  position: absolute;
+  inset: -16%;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0deg, color-mix(in srgb, var(--soundscape-accent) 70%, transparent) 38deg, transparent 92deg, transparent 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  transform: rotate(-22deg) scaleY(0.34);
+  animation: soundscapeArcSpin 8s linear infinite;
+  opacity: 0.85;
+}
+
+.soundscape-tilt {
   position: relative;
   width: 68%;
   height: 68%;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 2rem;
-  box-shadow: 0 24px 70px color-mix(in srgb, var(--soundscape-accent) 22%, transparent), 0 18px 55px rgba(0, 0, 0, 0.45);
-  transform: rotate(-6deg);
-  transition: transform 700ms var(--ease-spring), box-shadow 700ms var(--ease-out-smooth);
+  transform-style: preserve-3d;
+  transform: rotateX(calc(var(--soundscape-pointer-y) * -7deg)) rotateY(calc(var(--soundscape-pointer-x) * 9deg));
+  transition: transform 500ms var(--ease-out-smooth);
 }
-.soundscape-is-playing .soundscape-artwork-frame { transform: rotate(-4deg) scale(calc(1 + var(--soundscape-pulse) * 0.035)); }
+.soundscape-float {
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  animation: soundscapeLevitate 9s var(--ease-ambient) infinite alternate;
+}
+.soundscape-artwork-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 1.4rem;
+  box-shadow:
+    0 34px 74px -20px color-mix(in srgb, var(--soundscape-accent) 46%, transparent),
+    0 18px 52px rgba(0, 0, 0, 0.5);
+  transform: rotate(-6deg) scale(calc(1 + var(--soundscape-beat) * 0.035));
+  transition: transform 130ms linear, box-shadow 700ms var(--ease-out-smooth), filter 700ms var(--ease-out-smooth);
+}
+.soundscape-artwork-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), inset 0 0 42px rgba(3, 8, 12, 0.35);
+  pointer-events: none;
+}
 .soundscape-artwork,
 .soundscape-artwork-fallback { width: 100%; height: 100%; object-fit: cover; }
-.soundscape-artwork-fallback { display: grid; place-items: center; background: linear-gradient(135deg, var(--soundscape-accent), var(--soundscape-primary)); color: #07120f; font-size: 4rem; font-weight: 900; }
-.soundscape-artwork-shine { position: absolute; inset: 0; background: linear-gradient(125deg, rgba(255,255,255,0.33), transparent 31%, transparent 68%, rgba(255,255,255,0.08)); mix-blend-mode: screen; }
-.soundscape-copy { max-width: 34rem; }
-.soundscape-eyebrow { color: rgba(255, 255, 255, 0.56); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.11em; }
-.soundscape-copy h2 { margin-top: 0.35rem; color: white; font-family: var(--font-outfit); font-size: clamp(1.7rem, 4vw, 3rem); font-weight: 900; letter-spacing: -0.04em; text-shadow: 0 8px 35px rgba(0, 0, 0, 0.32); }
-.soundscape-copy > p:last-child { margin-top: 0.2rem; color: color-mix(in srgb, var(--soundscape-accent) 80%, white); font-size: 0.85rem; font-weight: 700; }
-.soundscape-waveform { display: flex; height: 3.8rem; align-items: center; justify-content: center; gap: 0.28rem; margin-top: 0.45rem; }
-.soundscape-waveform span { width: 0.24rem; min-height: 0.55rem; border-radius: 999px; background: linear-gradient(to top, var(--soundscape-accent), var(--soundscape-secondary)); box-shadow: 0 0 12px color-mix(in srgb, var(--soundscape-accent) 55%, transparent); transition: height 160ms linear; }
-.soundscape-is-playing .soundscape-waveform span { animation: soundscapeBar 1.15s var(--ease-ambient) infinite alternate; }
-.soundscape-status { color: rgba(255, 255, 255, 0.48); font-size: 0.72rem; }
+.soundscape-artwork-fallback {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, var(--soundscape-accent), var(--soundscape-primary));
+  color: #07120f;
+  font-family: var(--font-outfit);
+  font-size: 4rem;
+  font-weight: 900;
+}
+.soundscape-artwork-shine {
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.3) 48%, rgba(255, 255, 255, 0.05) 56%, transparent 64%);
+  mix-blend-mode: screen;
+  animation: soundscapeArtworkShine 8.5s var(--ease-out-smooth) infinite;
+  pointer-events: none;
+}
+.soundscape-floor-glow {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 84%;
+  height: 26%;
+  transform: translate(-50%, 34%) scaleX(calc(1 + var(--soundscape-beat) * 0.1));
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--soundscape-accent) 55%, transparent), transparent 70%);
+  filter: blur(20px);
+  opacity: 0.5;
+  z-index: -1;
+  transition: transform 140ms linear;
+  pointer-events: none;
+}
 
-@keyframes soundscapeDrift { from { transform: translate3d(-2%, -2%, 0) scale(0.94); } to { transform: translate3d(7%, 6%, 0) scale(1.08); } }
-@keyframes soundscapeParticle { from { transform: translate3d(0, 10px, 0); opacity: 0.22; } to { transform: translate3d(10px, -22px, 0); opacity: 0.78; } }
-@keyframes soundscapeOrbit { to { transform: rotate(338deg) scaleY(0.34); } }
-@keyframes soundscapeOrbitReverse { to { transform: rotate(-336deg) scaleY(0.48); } }
-@keyframes soundscapeBar { from { transform: scaleY(0.55); opacity: 0.55; } to { transform: scaleY(1.18); opacity: 1; } }
+.soundscape-copy { max-width: 36rem; }
+.soundscape-eyebrow {
+  color: rgba(255, 255, 255, 0.44);
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+.soundscape-copy h2 {
+  margin-top: 0.45rem;
+  color: #fff;
+  font-family: var(--font-outfit);
+  font-size: clamp(1.6rem, min(4.2vw, 4vh), 3rem);
+  font-weight: 900;
+  letter-spacing: -0.035em;
+  line-height: 1.06;
+  text-wrap: balance;
+  filter: drop-shadow(0 10px 28px rgba(0, 0, 0, 0.45));
+}
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .soundscape-copy h2 {
+    background: linear-gradient(118deg, #fff 12%, color-mix(in srgb, var(--soundscape-accent) 52%, white) 56%, #fff 92%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+.soundscape-copy > p:last-child {
+  margin-top: 0.3rem;
+  color: color-mix(in srgb, var(--soundscape-accent) 74%, white);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.soundscape-waveform {
+  position: relative;
+  width: min(100%, 33rem);
+  height: clamp(2.5rem, 5vh, 4.1rem);
+  margin-top: 0.35rem;
+  transition: opacity 700ms var(--ease-out-smooth);
+}
+.soundscape-wave-axis {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  top: 50%;
+  height: 1px;
+  background: linear-gradient(to right, transparent, rgba(255, 255, 255, 0.13), transparent);
+}
+.soundscape-waveform svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.soundscape-wave-fill { fill: url(#soundscape-wave-gradient); }
+.soundscape-wave-line {
+  fill: none;
+  stroke: color-mix(in srgb, var(--soundscape-accent) 90%, white);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--soundscape-accent) 55%, transparent));
+}
+
+.soundscape-status {
+  color: rgba(255, 255, 255, 0.44);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.soundscape-progress {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.07);
+  pointer-events: none;
+}
+.soundscape-progress-fill {
+  display: block;
+  height: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, var(--soundscape-primary), var(--soundscape-accent));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--soundscape-accent) 65%, transparent);
+}
+
+/* Paused: the room darkens and every ambient loop parks itself. The stage should read as a
+   held breath, not as a broken animation. */
+.soundscape-is-paused .soundscape-backdrop-art { opacity: 0.24; filter: blur(52px) saturate(1.1) brightness(0.62); }
+.soundscape-is-paused .soundscape-aurora { opacity: 0.16; animation-play-state: paused; }
+.soundscape-is-paused .soundscape-dust { opacity: 0.5; }
+.soundscape-is-paused .soundscape-mote { animation-play-state: paused; }
+.soundscape-is-paused .soundscape-halo { opacity: 0.5; animation-play-state: paused; }
+.soundscape-is-paused .soundscape-halo-bar { transition: transform 420ms var(--ease-out-smooth), opacity 520ms var(--ease-out-smooth); }
+.soundscape-is-paused .soundscape-orbit { opacity: 0.26; }
+.soundscape-is-paused .soundscape-orbit-arc { opacity: 0.16; animation-play-state: paused; }
+.soundscape-is-paused .soundscape-float { animation-play-state: paused; transform: translate3d(0, 0, 0) rotate(0deg); }
+.soundscape-is-paused .soundscape-artwork-frame {
+  transform: rotate(-6deg) scale(0.985);
+  filter: saturate(0.78) brightness(0.84);
+}
+.soundscape-is-paused .soundscape-artwork-shine { animation: none; opacity: 0.22; }
+.soundscape-is-paused .soundscape-floor-glow { opacity: 0.24; }
+.soundscape-is-paused .soundscape-kicker { opacity: 0.72; }
+.soundscape-is-paused .soundscape-kicker-dot { transform: none; box-shadow: none; opacity: 0.55; }
+.soundscape-is-paused .soundscape-waveform { opacity: 0.6; }
+.soundscape-is-paused .soundscape-status { color: rgba(255, 255, 255, 0.38); }
+
+@keyframes soundscapeStageIn {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes soundscapeBackdropDrift {
+  from { transform: scale(1.06) translate3d(-1.5%, -1%, 0); }
+  to { transform: scale(1.15) translate3d(1.5%, 1.5%, 0); }
+}
+@keyframes soundscapeAuroraA {
+  from { transform: translate3d(-5%, -4%, 0) scale(0.92); }
+  to { transform: translate3d(11%, 9%, 0) scale(1.14); }
+}
+@keyframes soundscapeAuroraB {
+  from { transform: translate3d(5%, 4%, 0) scale(1.06); }
+  to { transform: translate3d(-11%, -7%, 0) scale(0.9); }
+}
+@keyframes soundscapeMote {
+  from { transform: translate3d(0, 16px, 0) scale(0.8); opacity: calc(var(--mote-opacity, 0.4) * 0.35); }
+  to { transform: translate3d(12px, -30px, 0) scale(1.12); opacity: var(--mote-opacity, 0.4); }
+}
+@keyframes soundscapeHaloSpin { to { transform: rotate(360deg); } }
+@keyframes soundscapeArcSpin {
+  from { transform: rotate(-22deg) scaleY(0.34); }
+  to { transform: rotate(338deg) scaleY(0.34); }
+}
+@keyframes soundscapeLevitate {
+  from { transform: translate3d(0, 7px, 0) rotate(-0.9deg); }
+  to { transform: translate3d(0, -9px, 0) rotate(0.9deg); }
+}
+@keyframes soundscapeArtworkShine {
+  0%, 14% { transform: translate3d(-85%, -8%, 0); }
+  58%, 100% { transform: translate3d(85%, 8%, 0); }
+}
 
 @media (max-width: 640px) {
   .soundscape-stage { min-height: 52vh; border-radius: 1.5rem; }
-  .soundscape-content { padding: 2.5rem 1rem 4.5rem; }
-  .soundscape-artwork-shell { width: min(56vw, 15rem); }
-  .soundscape-eyebrow { font-size: 0.62rem; }
-  .soundscape-kicker { font-size: 0.56rem; }
+  .soundscape-content { gap: 0.55rem; padding: 2.25rem 1rem 3.25rem; }
+  .soundscape-artwork-shell { width: min(48vw, 13rem, 30vh); margin: 0.5rem 0 0.3rem; }
+  .soundscape-halo-bar { top: -25%; width: 1.5px; height: 11%; margin-left: -0.75px; }
+  .soundscape-aurora { filter: blur(44px); }
+  .soundscape-backdrop-art { filter: blur(34px) saturate(1.4) brightness(0.82); }
+  .soundscape-artwork-frame { border-radius: 1.1rem; }
+  /* Phones get half the dust and half the halo bars: the pattern still reads, the compositor
+     has less to do while the FFT loop is running. */
+  .soundscape-mote:nth-child(n + 18) { display: none; }
+  .soundscape-halo-slot:nth-child(even) { display: none; }
+  .soundscape-eyebrow { font-size: 0.54rem; letter-spacing: 0.16em; }
+  .soundscape-kicker { font-size: 0.53rem; padding: 0.34rem 0.7rem; letter-spacing: 0.12em; }
+  .soundscape-kicker-divider { width: 0.9rem; }
+  .soundscape-copy h2 { font-size: clamp(1.45rem, 7vw, 2rem); }
+  .soundscape-copy > p:last-child { font-size: 0.74rem; }
+  .soundscape-waveform { height: 2.9rem; margin-top: 0.1rem; }
+  .soundscape-status { font-size: 0.62rem; }
+}
+
+@media (max-height: 700px) and (orientation: landscape) {
+  .soundscape-content { gap: 0.4rem; padding-block: 1.4rem 2.2rem; }
+  .soundscape-artwork-shell { width: min(24vh, 10rem); margin-block: 0.3rem; }
+  .soundscape-waveform { height: 2.4rem; }
+  .soundscape-copy h2 { font-size: clamp(1.3rem, 3.4vh, 1.8rem); }
+  .soundscape-eyebrow, .soundscape-status { font-size: 0.56rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion="full"]) .soundscape-glow,
-  :root:not([data-motion="full"]) .soundscape-particle,
-  :root:not([data-motion="full"]) .soundscape-is-playing .soundscape-orbit-outer,
-  :root:not([data-motion="full"]) .soundscape-is-playing .soundscape-orbit-inner,
-  :root:not([data-motion="full"]) .soundscape-is-playing .soundscape-waveform span,
-  :root[data-motion="reduced"] .soundscape-glow,
-  :root[data-motion="reduced"] .soundscape-particle,
-  :root[data-motion="reduced"] .soundscape-is-playing .soundscape-orbit-outer,
-  :root[data-motion="reduced"] .soundscape-is-playing .soundscape-orbit-inner,
-  :root[data-motion="reduced"] .soundscape-is-playing .soundscape-waveform span { animation: none !important; }
+  :root:not([data-motion="full"]) .soundscape-stage,
+  :root:not([data-motion="full"]) .soundscape-backdrop-art,
+  :root:not([data-motion="full"]) .soundscape-aurora,
+  :root:not([data-motion="full"]) .soundscape-mote,
+  :root:not([data-motion="full"]) .soundscape-halo,
+  :root:not([data-motion="full"]) .soundscape-orbit-arc,
+  :root:not([data-motion="full"]) .soundscape-float,
+  :root:not([data-motion="full"]) .soundscape-artwork-shine,
+  :root[data-motion="reduced"] .soundscape-stage,
+  :root[data-motion="reduced"] .soundscape-backdrop-art,
+  :root[data-motion="reduced"] .soundscape-aurora,
+  :root[data-motion="reduced"] .soundscape-mote,
+  :root[data-motion="reduced"] .soundscape-halo,
+  :root[data-motion="reduced"] .soundscape-orbit-arc,
+  :root[data-motion="reduced"] .soundscape-float,
+  :root[data-motion="reduced"] .soundscape-artwork-shine { animation: none !important; }
 }
 
 /* Keep secondary lyric captions out of the way while an immersive settings surface is open. */
