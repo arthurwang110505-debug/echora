@@ -24,6 +24,7 @@ import LyricsIsland from '../original-folia-visualizers/island/LyricsIsland';
 import { toOriginalTheme } from '../original-folia-visualizers/themeAdapter';
 import { VOLUME_STEP } from '../playback/volumeState';
 import { isYouTubeVideo } from '../utils/youtubePlayback';
+import { isYouTubeLinkPlaceholderTitle } from '../utils/youtubeLinks';
 import { songOffsetKey, useStageStore } from '../store/stageStore';
 import { lyricsOriginLabel } from '../playback/lyricsImport';
 import PlayerHeader from '../components/player/PlayerHeader';
@@ -500,6 +501,7 @@ export default function Player() {
       return { title, copy: origin ? t('player.lyricsOriginHint', { origin }) : t('player.lyricsOffsetHint') };
     }
     if (localError) return { title: t('player.localPlaybackError'), copy: localError };
+    if (currentSong.source === 'ytmusic' && isYouTubeLinkPlaceholderTitle(currentSong.title)) return { title: t('player.lyricsUntitledYt'), copy: t('player.lyricsUntitledYtHint') };
     return { title: lyricsStatus === 'instrumental' ? t('player.instrumental') : lyricsStatus === 'error' ? t('player.lyricsError') : t('player.noSyncedLyrics'), copy: lyricsStatus === 'error' ? t('player.lyricsErrorHint') : currentSong.source === 'local' ? t('player.localNoLyricsHint') : currentSong.source === 'upload' ? t('player.uploadNoLyricsHint') : t('player.noLyricsHint') };
   })();
 
@@ -536,15 +538,11 @@ export default function Player() {
 
       {displayMode !== 'stage' && (
         <PlayerHeader
-          isYouTubeVideoMode={isYouTubeVideoMode}
-          displayMode={displayMode}
           showPlaylistDrawer={showPlaylistDrawer}
           activeSource={activeSource}
           spotifyConnected={spotifyConnected}
           youtubeConnected={youtubeConnected}
           onBack={() => navigate('/app')}
-          onEnterStage={() => void enterImmersiveStage()}
-          onLeaveStage={() => void leaveImmersiveStage()}
           onOpenConnect={() => setShowConnectModal(true)}
           onTogglePlaylist={() => setShowPlaylistDrawer(!showPlaylistDrawer)}
         />
@@ -765,6 +763,9 @@ export default function Player() {
               onNext={next}
               onPlayPause={handlePlayPause}
               onEnterStage={() => void enterImmersiveStage()}
+              lyricsOffsetLabel={lyricsOffsetLabel}
+              onNudgeLyricsOffset={adjustStageLyricsOffset}
+              onResetLyricsOffset={resetStageLyricsOffset}
             />
           )}
         </main>

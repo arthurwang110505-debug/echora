@@ -82,6 +82,7 @@ export default function AppHome() {
   const [playlistLinkNotice, setPlaylistLinkNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showConnectModal, setShowConnectModal] = useState(false);
+  const [showDemoArrivalHint, setShowDemoArrivalHint] = useState(false);
   const [songViewMode, setSongViewMode] = useState<'3d' | 'grid'>(() => {
     if (typeof window === 'undefined') return '3d';
     return window.localStorage.getItem('echora.song-view-mode') === 'grid' ? 'grid' : '3d';
@@ -162,6 +163,9 @@ export default function AppHome() {
       setActiveSource('local');
       params.delete('demo');
       paramsChanged = true;
+      // Arriving straight from a demo link (no landing hand-off to the player): one line that
+      // says where you are and what connecting would add, then it can be dismissed.
+      setShowDemoArrivalHint(true);
       // The landing page performs a demo track; if the visitor arrived from
       // its CTA, keep that song running at the same second so the stage
       // simply expands into the player instead of restarting.
@@ -171,6 +175,10 @@ export default function AppHome() {
         setPlaylist(LOCAL_DEMO_SONGS);
         play(handoffSong, LOCAL_DEMO_SONGS);
         usePlayer.getState().seek(handoff.time);
+        // The landing only makes sound after an explicit opt-in. Without it, arriving at full
+        // volume is an ambush (and likely blocked anyway): land paused on the same second with
+        // the player's own play button as the one obvious next step.
+        if (!handoff.soundEnabled) usePlayer.getState().pause();
         navigate('/player?demo=1', { replace: true, state: { demo: true } });
         return;
       }
@@ -434,6 +442,7 @@ export default function AppHome() {
           </button>
 
           <nav className="hidden items-center gap-1 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-1 md:flex" aria-label={t('appHome.navAria')}>
+            <button type="button" onClick={() => navigate('/')} className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-400 transition hover:text-white">{t('appHome.navHome')}</button>
             <button type="button" className="rounded-xl bg-white/[0.09] px-4 py-2 text-xs font-bold text-white">{t('appHome.navExplore')}</button>
             <button type="button" onClick={() => navigate('/library')} className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-400 transition hover:text-white">{t('appHome.navMyMusic')}</button>
             <button type="button" onClick={() => navigate('/settings')} className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-400 transition hover:text-white">{t('appHome.navSettings')}</button>
@@ -477,7 +486,16 @@ export default function AppHome() {
       {connectionNotice && <div role="status" aria-live="polite" className="fixed right-5 top-24 z-50 flex items-center gap-3 rounded-2xl border border-emerald-400/30 bg-[#111720]/95 px-4 py-3 text-sm font-bold text-white shadow-2xl backdrop-blur-xl"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-400/20 text-emerald-300"><Check aria-hidden="true" className="h-4 w-4" /></span>
 <span>{t('appHome.ytConnectedNotice')}</span></div>}
 
-      <main className="relative z-10 mx-auto max-w-[1440px] space-y-7 px-5 pb-[calc(6.75rem+env(safe-area-inset-bottom))] pt-5 sm:space-y-10 sm:px-8 sm:pb-32 sm:pt-7 lg:px-12 lg:pt-12">
+      <main className="relative z-10 mx-auto max-w-[1440px] space-y-7 px-5 pb-[calc(8rem+env(safe-area-inset-bottom))] pt-5 sm:space-y-10 sm:px-8 sm:pb-36 sm:pt-7 lg:px-12 lg:pt-12">
+        {showDemoArrivalHint && (
+          <div role="status" className="flex items-center gap-3 rounded-2xl border border-[#62f5c4]/25 bg-[#62f5c4]/[0.07] px-4 py-2.5 text-[12px] leading-5 text-slate-200">
+            <p className="min-w-0 flex-1">{t('appHome.demoArrivalHint')}</p>
+            <button type="button" onClick={() => setShowConnectModal(true)} className="btn-spring shrink-0 rounded-lg bg-[#62f5c4] px-3 py-1.5 text-[11px] font-extrabold text-black transition hover:brightness-110 active:scale-95">{t('appHome.navConnect')}</button>
+            <button type="button" onClick={() => setShowDemoArrivalHint(false)} aria-label={t('appHome.demoArrivalDismiss')} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/10 hover:text-white active:scale-90">
+              <X aria-hidden="true" className="h-4 w-4" />
+            </button>
+          </div>
+        )}
         {/* Compact playback console: context + next action, no landing hero.
             (The marketing narrative lives on the landing page only.) */}
         <section aria-label={t('appHome.consoleAria')} className="rounded-3xl border border-white/10 bg-white/[0.03] p-4 shadow-xl backdrop-blur-xl sm:p-5">

@@ -37,6 +37,23 @@ const PIXI_EXTENSIONS = [
 /** How long one task may switch extensions on: each takes two answers from the GPU process. */
 const TASK_MS = 4;
 
+/**
+ * Releases a canvas's WebGL context for good. `Application.destroy()` tears the renderer down but
+ * does not lose the underlying GL context, so cycling through the Pixi modes (the landing's modes
+ * act does this on scroll) accumulates live contexts until the browser starts force-losing the
+ * oldest one — the stage then flashes black mid-scroll. Callers invoke this right after destroying
+ * their Pixi app; the canvas is already out of the DOM by then, so nothing can draw into it again.
+ */
+export const loseCanvasContext = (canvas: HTMLCanvasElement | null | undefined): void => {
+    if (!canvas || typeof canvas.getContext !== 'function') return;
+    try {
+        const context = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
+        context?.getExtension('WEBGL_lose_context')?.loseContext();
+    } catch {
+        // Context already lost or never created: releasing is best-effort by definition.
+    }
+};
+
 const nextTask = () => new Promise((resolve) => { window.setTimeout(resolve); });
 
 const cancelled = () => new DOMException('Pixi context creation was cancelled', 'AbortError');

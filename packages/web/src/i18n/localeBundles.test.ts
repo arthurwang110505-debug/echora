@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -153,6 +153,54 @@ describe('locale bundles', () => {
     // this check rather than a false failure. See docs/i18n-bundles.zh-TW.md.
     const missing = missingKeys(referencedKeys(modules), resources);
     expect(missing.length, `keys with no locale entry:\n  ${describeKeys(missing)}`).toBe(0);
+  });
+
+  it('never leaves an interpolation placeholder unfilled at a literal call site', () => {
+    // A string like `模式 {{current}} / {{total}}` rendered through `t(key)` with no params
+    // ships the raw `{{...}}` to the page — the landing's modes kicker did exactly this.
+    // Collect every placeholder key in both languages, assert the two agree on placeholder
+    // names, then fail any literal `t('…')` / `i18n.t('…')` call that passes no second argument.
+    const placeholdersOf = (value: unknown, prefix = '', into = new Map<string, Set<string>>()) => {
+      if (typeof value === 'string') {
+        const names = new Set([...value.matchAll(/\{\{(\w+)\}\}/g)].map(match => match[1]));
+        if (names.size) into.set(prefix, names);
+        return into;
+      }
+      if (typeof value === 'object' && value !== null) {
+        for (const [key, child] of Object.entries(value)) placeholdersOf(child, prefix ? `${prefix}.${key}` : key, into);
+      }
+      return into;
+    };
+    const byLanguage = new Map<'en' | 'zh-TW', Map<string, Set<string>>>();
+    for (const [path, module] of Object.entries(localeFiles)) {
+      const info = parsePath(path);
+      if (!info) continue;
+      const target = byLanguage.get(info.language) ?? new Map<string, Set<string>>();
+      placeholdersOf(module.default, '', target);
+      byLanguage.set(info.language, target);
+    }
+    const zh = byLanguage.get('zh-TW') ?? new Map();
+    const en = byLanguage.get('en') ?? new Map();
+    for (const [key, names] of zh) {
+      expect([...(en.get(key) ?? [])].sort(), `${key}: en/zh placeholder mismatch`).toEqual([...names].sort());
+    }
+    expect([...en.keys()].filter(key => !zh.has(key)), 'en-only placeholder keys').toEqual([]);
+
+    const placeholderKeys = new Set(zh.keys());
+    const bareCall = new RegExp(`\\bt\\(\\s*(['"\`])(${[...placeholderKeys].join('|')})\\1\\s*\\)`, 'g');
+    const offenders: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir)) {
+        const full = resolve(dir, entry);
+        if (statSync(full).isDirectory()) walk(full);
+        else if (/\.tsx?$/.test(entry) && !/\.test\.tsx?$/.test(entry)) {
+          const source = readFileSync(full, 'utf8');
+          for (const match of source.matchAll(bareCall)) offenders.push(`${relative(SRC, full)}: t('${match[2]}')`);
+        }
+      }
+    };
+    walk(SRC);
+    expect(offenders.length, `unfilled interpolation placeholders:\\n${offenders.join('\\n')}`).toBe(0);
   });
 
   it('fetches a bundle on demand and merges it into the live instance', async () => {

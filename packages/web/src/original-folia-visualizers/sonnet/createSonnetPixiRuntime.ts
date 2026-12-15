@@ -17,7 +17,7 @@ import {
 import { PixiSceneCache } from '../pixiSceneCache';
 import { loadPixi } from '../loadPixi';
 import { linkPixiPrograms } from '../pixiProgramLinks';
-import { makePixiContext } from '../pixiWebGLContext';
+import { loseCanvasContext, makePixiContext } from '../pixiWebGLContext';
 import { sonnetDebugState } from './sonnetDebug';
 import { createSonnetBeatFxReader } from './sonnetBeatFx';
 import { readSonnetModulation, type SonnetShotFrameContext, updateSonnetShot } from './sonnetShotFrame';
@@ -873,6 +873,8 @@ export class SonnetPixiRuntime {
         if (this.overlayContainer) destroySonnetContainerChildren(this.overlayContainer);
         this.iconTextures.clear();
         this.releaseIconUrls(this.iconUrls);
+        const canvas = this.app.canvas;
         this.app.destroy({ removeView: true }, { children: true, texture: true });
+        loseCanvasContext(canvas);
     }
 }

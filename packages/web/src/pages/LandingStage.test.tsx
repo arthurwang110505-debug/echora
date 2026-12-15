@@ -153,7 +153,11 @@ describe('Landing stage (Welcome) mounted smoke', () => {
     const toggle = container.querySelector('header button[aria-pressed]') as HTMLButtonElement | null;
     expect(toggle).toBeTruthy();
     expect(toggle!.getAttribute('aria-pressed')).toBe('false');
-    expect(container.textContent).toContain(zhTW.welcome.enterStage);
+    // A never-started silent preview must say "turn sound on", not claim to be muted/paused.
+    expect(container.textContent).toContain(zhTW.welcome.soundOffAction);
+    expect(container.textContent).not.toContain('靜音中');
+    // The hero keeps one primary entrance; the old third "enter with sound" CTA is gone.
+    expect(container.querySelectorAll('[data-act="overture"] button').length).toBeLessThan(5);
   });
 
   it('reveals the manifesto one token at a time, driven by scroll position', () => {

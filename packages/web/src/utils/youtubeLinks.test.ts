@@ -4,6 +4,7 @@ import {
   artistFromChannel,
   buildYouTubeLinkSong,
   classifyYouTubeToken,
+  isYouTubeLinkPlaceholderTitle,
   lookupYouTubeLink,
   parseYouTubeLinks,
 } from './youtubeLinks';
@@ -91,6 +92,12 @@ describe('buildYouTubeLinkSong', () => {
     expect(song.title).toContain(ID);
     expect(song.youtubeVideoKind).toBe('video');
     expect(song.audioUrl).toBe(ID);
+  });
+
+  it('recognises the no-metadata placeholder title so it is never searched as a song title', () => {
+    expect(isYouTubeLinkPlaceholderTitle(`YouTube · ${ID}`)).toBe(true);
+    expect(isYouTubeLinkPlaceholderTitle('Never Gonna Give You Up')).toBe(false);
+    expect(isYouTubeLinkPlaceholderTitle('YouTube · too-short')).toBe(false);
   });
 });
 

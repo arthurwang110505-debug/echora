@@ -29,6 +29,7 @@ import { LOCAL_DEMO_LYRICS, LOCAL_DEMO_SONGS } from './localDemoSongs';
 import { recordDiagnostic } from '../lib/diagnostics';
 import type { YouTubeFailure } from '../lib/youtubeFailure';
 import { isYouTubeVideo } from '../utils/youtubePlayback';
+import { isYouTubeLinkPlaceholderTitle } from '../utils/youtubeLinks';
 import { IDLE_MEDIA_COMMAND, nextMediaCommand, type MediaCommand } from '../playback/mediaCommand';
 import { parseUploadedLyrics, readUploadedLyrics, removeUploadedLyrics, writeUploadedLyrics } from '../playback/lyricsImport';
 import { getUploadedSong, resolveUploadedSong, stripUploadUrls, useUploadedTracksStore } from './uploadedTracks';
@@ -854,6 +855,17 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     const artistName = typeof song.artists[0] === 'string'
       ? (song.artists[0] as unknown as string)
       : song.artists[0]?.name || 'Unknown';
+    // A pasted link whose oEmbed lookup failed carries the synthetic `YouTube · <id>` title.
+    // Searching LRCLib/AMLL with it can only miss (and wastes the request), so say plainly that
+    // there are no lyrics to find instead of pretending a search happened.
+    if (song.source === 'ytmusic' && isYouTubeLinkPlaceholderTitle(song.title)) {
+      if (get().currentSong?.id === requestedSongId) set({
+        currentLyrics: { title: song.title, artist: artistName, isWordByWord: false, lines: [], availability: 'unavailable' },
+        isLoadingLyrics: false,
+        lyricsStatus: 'unavailable',
+      });
+      return;
+    }
     if (song.source === 'local') {
       const lyrics = LOCAL_DEMO_LYRICS[song.id];
       if (get().currentSong?.id === requestedSongId) set({

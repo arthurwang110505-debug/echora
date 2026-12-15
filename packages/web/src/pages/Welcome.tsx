@@ -16,7 +16,7 @@ import MagneticButton from '../components/landing/MagneticButton';
 import ScrollTextReveal from '../components/landing/ScrollTextReveal';
 import { LANDING_FEATURES, MODE_SCENES } from '../components/landing/landingContent';
 import { useLandingAudio } from '../components/landing/useLandingAudio';
-import { gsap, registerScroll, ScrollTrigger, useLenis } from '../components/landing/scroll';
+import { gsap, prefersReducedMotion, registerScroll, ScrollTrigger, useLenis } from '../components/landing/scroll';
 import '../styles/landing.css';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -88,7 +88,10 @@ export default function Welcome() {
   }, []);
 
   useEffect(() => {
-    if (typeof document !== 'undefined') document.documentElement.lang = language;
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = language;
+      document.title = language.startsWith('en') ? 'Echora — Immersive Lyric Stage' : 'Echora — 沉浸式歌詞舞台';
+    }
   }, [language]);
 
   const handleInstall = async () => {
@@ -105,7 +108,9 @@ export default function Welcome() {
   };
 
   const handleSound = () => {
-    if (soundEnabled) engine.mute();
+    // Act on what is actually audible, not on the one-time opt-in flag: a paused player must
+    // resume on press, and only a playing one mutes. The label below mirrors the same state.
+    if (status === 'playing') engine.mute();
     else void engine.enableSound();
   };
 
@@ -208,7 +213,38 @@ export default function Welcome() {
     }
   }, [modeTheme]);
 
-  const soundLabel = soundEnabled && status !== 'unavailable' ? t('welcome.soundOn') : t('welcome.soundOff');
+  // Three honest states: not started yet says "turn sound on" (the press starts it), playing
+  // says so, paused offers a resume. The old copy called a never-started silent clock "muted".
+  const soundLabel = status === 'playing'
+    ? t('welcome.soundPlaying')
+    : status === 'loading'
+      ? t('welcome.soundLoading')
+      : status === 'paused'
+        ? t('welcome.soundPaused')
+        : status === 'unavailable'
+          ? t('welcome.soundUnavailable')
+          : t('welcome.soundOffAction');
+
+  const jumpToMode = (index: number) => {
+    setModeIndex(index);
+    const modes = modesRef.current;
+    if (!modes || typeof window === 'undefined') return;
+    if (prefersReducedMotion()) {
+      modes.scrollIntoView({ behavior: 'auto', block: 'start' });
+      return;
+    }
+    // The Modes act is pinned for `modeCount * 60%` of scroll; land mid-way through the target
+    // mode's slice so the scrub settles on it instead of fighting back to the start.
+    const modeCount = MODE_SCENES.length;
+    const startY = modes.getBoundingClientRect().top + window.scrollY;
+    const pinDistance = modeCount * 0.6 * window.innerHeight;
+    const targetY = startY + ((index + 0.5) / modeCount) * pinDistance;
+    window.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' });
+  };
+
+  const skipModes = () => {
+    featuresRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  };
 
   return (
     <div
@@ -246,13 +282,13 @@ export default function Welcome() {
             <button
               type="button"
               onClick={handleSound}
-              aria-pressed={soundEnabled}
+              aria-pressed={status === 'playing'}
               aria-label={t('welcome.toggleSound')}
               className="btn-spring glass-pill inline-flex min-h-10 items-center gap-2 rounded-full px-3.5 py-2 text-[11px] font-bold tracking-wide text-slate-200 hover:bg-white/10"
             >
-              {soundEnabled ? <Volume2 aria-hidden="true" className="h-4 w-4" style={{ color: 'var(--stage-accent)' }} /> : <VolumeX aria-hidden="true" className="h-4 w-4 text-slate-400" />}
+              {status === 'playing' ? <Volume2 aria-hidden="true" className="h-4 w-4" style={{ color: 'var(--stage-accent)' }} /> : <VolumeX aria-hidden="true" className="h-4 w-4 text-slate-400" />}
               <span className="hidden sm:inline">{soundLabel}</span>
-              {soundEnabled && (
+              {status === 'playing' && (
                 <span className="stage-eq flex h-3 items-end gap-[2px]" aria-hidden="true">
                   <span className="equalizer-bar" /><span className="equalizer-bar" /><span className="equalizer-bar" />
                 </span>
@@ -330,15 +366,15 @@ export default function Welcome() {
                   {t('welcome.startDemo')}
                   <ArrowRight aria-hidden="true" className="ml-2 inline-block h-4 w-4 align-[-3px] transition-transform duration-300 group-hover:translate-x-1" />
                 </MagneticButton>
-                {!soundEnabled && (
-                  <button
-                    type="button"
-                    onClick={() => void engine.enableSound()}
-                    className="btn-spring inline-flex items-center rounded-xl border border-white/15 bg-white/[0.06] px-5 py-3 text-sm font-bold text-white transition hover:bg-white/10"
-                  >
-                    <Volume2 aria-hidden="true" className="mr-2 inline-block h-4 w-4 align-[-3px]" />{t('welcome.enterStage')}
-                  </button>
-                )}
+                {/* One primary + one secondary entrance. Sound is the header toggle's job, and
+                    the player itself offers the big play button once inside. */}
+                <button
+                  type="button"
+                  onClick={() => navigate(WELCOME_APP_TARGET)}
+                  className="btn-spring inline-flex items-center rounded-xl border border-white/15 bg-white/[0.06] px-5 py-3 text-sm font-bold text-white transition hover:bg-white/10"
+                >
+                  {t('welcome.openPlayer')}
+                </button>
               </div>
               <ul className="mt-5 flex flex-wrap gap-2 text-[11px] font-bold tracking-wide text-slate-300" aria-label={t('welcome.featuresAria')}>
                 {[t('welcome.heroBadge'), t('welcome.trustNoAccount'), t('welcome.trustNoUpload'), t('welcome.trustOpenSource')].map(chip => (
@@ -382,15 +418,32 @@ export default function Welcome() {
                 </p>
                 <p className="mt-3 max-w-md text-sm text-slate-300">{t(activeMode.descriptionKey)}</p>
               </div>
-              <div className="flex shrink-0 items-center gap-3">
+              <div className="flex shrink-0 flex-wrap items-center gap-3">
                 <span className="glass-pill rounded-full px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-slate-300">
                   {t('welcome.modeIndex', { current: modeIndex + 1, total: MODE_SCENES.length })}
                 </span>
-                <ol className="flex items-center gap-1.5" aria-hidden="true">
+                <ol className="flex items-center gap-1">
                   {MODE_SCENES.map((scene, index) => (
-                    <li key={scene.id} className="h-1.5 rounded-full transition-all duration-500" style={{ width: index === modeIndex ? 28 : 8, background: index === modeIndex ? 'var(--stage-accent)' : 'rgba(255,255,255,0.18)' }} />
+                    <li key={scene.id}>
+                      <button
+                        type="button"
+                        onClick={() => jumpToMode(index)}
+                        aria-label={t('welcome.modeDotAria', { name: scene.name, current: index + 1, total: MODE_SCENES.length })}
+                        aria-current={index === modeIndex ? 'true' : undefined}
+                        className="flex min-h-8 min-w-6 items-center justify-center rounded-full outline-none transition focus-visible:ring-2 focus-visible:ring-white/70"
+                      >
+                        <span aria-hidden="true" className="block h-1.5 rounded-full transition-all duration-500" style={{ width: index === modeIndex ? 28 : 8, background: index === modeIndex ? 'var(--stage-accent)' : 'rgba(255,255,255,0.18)' }} />
+                      </button>
+                    </li>
                   ))}
                 </ol>
+                <button
+                  type="button"
+                  onClick={skipModes}
+                  className="btn-spring glass-pill min-h-9 rounded-full px-3.5 py-1.5 text-[11px] font-bold text-slate-200 transition hover:bg-white/10"
+                >
+                  {t('welcome.skipModes')}
+                </button>
               </div>
             </div>
           </div>
@@ -468,7 +521,6 @@ export default function Welcome() {
               )}
             </div>
             {showIosHint && <p className="relative mt-4 text-[11px] text-slate-500">{t('welcome.iosInstallHint')}</p>}
-            <p className="relative mt-6 text-[11px] leading-5 text-slate-500">{t('welcome.demoHint')}</p>
           </div>
         </section>
       </main>

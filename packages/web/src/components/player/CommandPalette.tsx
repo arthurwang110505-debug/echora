@@ -22,8 +22,11 @@ type CommandPaletteProps = {
   onClose: () => void;
 };
 
+const isMacPlatform = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent || '');
+
 export default function CommandPalette({ open, commands, onClose }: CommandPaletteProps) {
   const { t } = useTranslation();
+  const modifierKey = isMacPlatform() ? '⌘' : 'Ctrl';
   const [query, setQuery] = useState('');
   const [showAll, setShowAll] = useState(false);
   const [selected, setSelected] = useState(0);
@@ -86,7 +89,7 @@ export default function CommandPalette({ open, commands, onClose }: CommandPalet
         role="dialog"
         aria-modal="true"
         aria-label={t('panel.commands.ariaLabel')}
-        className="w-full max-w-lg overflow-hidden rounded-2xl border border-white/10 bg-[#0d111a]/95 shadow-2xl"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0d111a]/95 shadow-2xl"
       >
         <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2.5">
           <Search aria-hidden="true" size={15} className="shrink-0 text-slate-500" />
@@ -120,7 +123,7 @@ export default function CommandPalette({ open, commands, onClose }: CommandPalet
           </button>
         </div>
 
-        <div id="command-palette-list" ref={listRef} role="listbox" aria-label={t('panel.commands.ariaLabel')} className="max-h-[50vh] overflow-y-auto p-1.5">
+        <div id="command-palette-list" ref={listRef} role="listbox" aria-label={t('panel.commands.ariaLabel')} className="min-h-0 flex-1 overflow-y-auto p-1.5">
           {results.length === 0 && (
             <p className="px-3 py-6 text-center text-xs text-slate-500">{t('panel.commands.empty')}</p>
           )}
@@ -151,9 +154,15 @@ export default function CommandPalette({ open, commands, onClose }: CommandPalet
           })}
         </div>
 
-        <div className="flex items-center justify-between gap-3 border-t border-white/10 px-3 py-2">
-          <span className="text-[10px] text-slate-500">{t('panel.commands.hint')}</span>
-          <span className="text-[10px] text-slate-600">{t('panel.commands.resultCount', { count: results.length })}</span>
+        <div className="flex items-center justify-between gap-3 border-t border-white/10 px-3 py-2.5">
+          <span className="text-[10px] leading-relaxed text-slate-500">
+            {t('panel.commands.hint')}
+            {' · '}
+            {/* The modifier glyph follows the platform: ⌘ is meaningless on Windows/Linux. */}
+            <kbd className="rounded border border-white/15 bg-white/[0.06] px-1 font-sans font-bold text-slate-300">{modifierKey}</kbd>
+            {' K'}
+          </span>
+          <span className="shrink-0 text-[10px] text-slate-600">{t('panel.commands.resultCount', { count: results.length })}</span>
         </div>
       </div>
     </div>

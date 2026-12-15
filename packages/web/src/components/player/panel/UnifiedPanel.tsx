@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Disc, FileText, Home, ListMusic, MirrorRectangular, Settings, SlidersHorizontal, Sparkles, Star, User as UserIcon } from 'lucide-react';
+import { Disc, FileText, Home, ListMusic, MirrorRectangular, Settings, SlidersHorizontal, Sparkles, Star, User as UserIcon, X } from 'lucide-react';
 import type { Song, ThemeConfig } from '@echora/core';
 import { CoverImage } from '../../LoadingSkeletons';
 import SongInfoTab from './SongInfoTab';
@@ -96,6 +96,20 @@ export default function UnifiedPanel({
         className="pointer-events-auto absolute bottom-20 right-4 z-[60] flex max-h-[calc(100dvh-6rem)] w-80 max-w-[calc(100vw-2rem)] flex-col overflow-y-auto rounded-3xl border border-white/10 bg-[#0d111a]/70 shadow-2xl backdrop-blur-3xl echora-hide-scrollbar md:right-8"
       >
         <div className="flex flex-col p-5">
+          {/* Always-visible close: the panel floats over the stage, so its exit must not hide
+              behind the same hover that revealed the panel. Escape also closes it. */}
+          <div className="mb-1 flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">{t('panel.panelAria')}</span>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t('panel.closeAria')}
+              title={t('panel.closeAria')}
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white/85 transition hover:bg-white/15 hover:text-white active:scale-90"
+            >
+              <X aria-hidden="true" size={17} />
+            </button>
+          </div>
           {/* Cover art with the four hover corner actions */}
           <div className="group relative mb-4 flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-white/[0.04] shadow-lg">
             {song?.coverUrl ? (
@@ -174,11 +188,12 @@ export default function UnifiedPanel({
                 onClick={() => onTabChange(id)}
                 title={t(labelKey)}
                 aria-label={t(labelKey)}
-                className={`flex flex-1 items-center justify-center rounded-lg py-2 transition-all ${
+                className={`flex flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 transition-all ${
                   activeTab === id ? 'bg-white/10 text-white shadow-sm' : 'text-white opacity-40 hover:opacity-100'
                 }`}
               >
                 <Icon aria-hidden="true" size={16} />
+                <span className="text-[9px] font-bold leading-none">{t(labelKey)}</span>
               </button>
             ))}
           </div>

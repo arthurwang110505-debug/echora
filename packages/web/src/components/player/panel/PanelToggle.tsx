@@ -57,25 +57,27 @@ export default function PanelToggle({ isOpen, onToggle, onOpenCommandPalette, in
   }
 
   return (
-    <div className="group pointer-events-auto fixed bottom-6 right-4 z-[60] flex w-24 justify-end md:right-8">
+    <div className="group pointer-events-auto fixed bottom-6 right-4 z-[60] flex w-28 justify-end md:right-8">
       {/* Track background: purely decorative, sits behind both buttons. */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute right-0 top-0 z-0 h-12 w-24 rounded-full border border-white/10 bg-white/5 opacity-0 backdrop-blur-md transition-opacity duration-200 ${
+        className={`pointer-events-none absolute right-0 top-0 z-0 h-12 w-28 rounded-full border border-white/10 bg-white/5 opacity-0 backdrop-blur-md transition-opacity duration-200 ${
           isOpen ? 'opacity-100' : trackVisible
         }`}
       />
 
+      {/* A full 44px target at readable opacity: at 24px and hover-only, the palette was
+          effectively undiscoverable — most visitors never knew it existed. */}
       <button
         type="button"
         onClick={onOpenCommandPalette}
         aria-label={t('panel.paletteHint')}
         title={t('panel.paletteHint')}
-        className={`absolute left-3 top-1/2 z-10 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-white/45 opacity-0 transition-all duration-200 hover:text-white focus-visible:opacity-100 ${
+        className={`absolute left-1 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-white/70 opacity-70 transition-all duration-200 hover:text-white focus-visible:opacity-100 ${
           isOpen ? 'opacity-100' : 'group-hover:opacity-100'
         }`}
       >
-        <Command aria-hidden="true" size={14} />
+        <Command aria-hidden="true" size={17} />
       </button>
 
       <button
