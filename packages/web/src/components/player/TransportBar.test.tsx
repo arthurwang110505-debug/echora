@@ -69,7 +69,7 @@ describe('TransportBar stage entry point', () => {
   it('resolves the label in both bundled locales', async () => {
     const zh = i18n.getResource('zh-TW', 'translation', 'player.enterFullscreen');
     const en = i18n.getResource('en', 'translation', 'player.enterFullscreen');
-    expect(zh).toBe('全螢幕');
-    expect(en).toBe('Fullscreen');
+    expect(zh).toBe('進入舞台');
+    expect(en).toBe('Enter stage');
   });
 });

@@ -103,6 +103,14 @@ const CarouselItem: React.FC<CarouselItemProps> = ({
           {item.source === 'ytmusic' ? 'YT MUSIC' : item.source === 'local' ? t('appHome.localBadge') : item.source === 'upload' ? t('appHome.uploadBadge') : 'SPOTIFY'}
         </span>
 
+        {/* Every card names its song — the source badge alone left five identical tiles. */}
+        <span className="absolute bottom-3 left-3 right-12 min-w-0 text-left">
+          <span className="block truncate text-xs font-bold text-white drop-shadow">{item.title}</span>
+          <span className="block truncate text-[10px] font-medium text-slate-300/90 drop-shadow">
+            {typeof item.artists[0] === 'string' ? item.artists[0] : item.artists[0]?.name || ''}
+          </span>
+        </span>
+
         {isActive && (
           <span
             className="absolute bottom-4 right-4 flex h-12 w-12 items-center justify-center rounded-full bg-[#62f5c4] text-black shadow-[0_0_25px_rgba(98,245,196,0.6)] transition-all duration-200"
@@ -154,13 +162,17 @@ export const Carousel3D: React.FC<Carousel3DProps> = ({
     [items.length, onFocusedIndexChange]
   );
 
+  // The ends wrap around: a disabled-looking arrow at the first cover read as broken, and
+  // reaching the last song should never be a cul-de-sac.
   const prevCover = useCallback(() => {
-    handleFocus(focusedIndex - 1);
-  }, [focusedIndex, handleFocus]);
+    if (!items.length) return;
+    handleFocus((focusedIndex - 1 + items.length) % items.length);
+  }, [focusedIndex, handleFocus, items.length]);
 
   const nextCover = useCallback(() => {
-    handleFocus(focusedIndex + 1);
-  }, [focusedIndex, handleFocus]);
+    if (!items.length) return;
+    handleFocus((focusedIndex + 1) % items.length);
+  }, [focusedIndex, handleFocus, items.length]);
 
   // Keyboard navigation stays inside the carousel instead of hijacking search fields or other controls.
   useEffect(() => {
@@ -208,8 +220,7 @@ export const Carousel3D: React.FC<Carousel3DProps> = ({
         <button
           type="button"
           onClick={prevCover}
-          disabled={focusedIndex === 0}
-          className="min-h-11 min-w-11 rounded-full p-3 bg-black/40 border border-white/10 text-white backdrop-blur-xl pointer-events-auto hover:bg-white/20 disabled:opacity-20 disabled:cursor-not-allowed transition-all active:scale-90"
+          className="min-h-11 min-w-11 rounded-full p-3 bg-black/55 border border-white/20 text-white shadow-lg backdrop-blur-xl pointer-events-auto hover:bg-white/25 transition-all active:scale-90"
           aria-label={t('appHome.prevCover')}
         >
           <ChevronLeft size={22} />
@@ -217,8 +228,7 @@ export const Carousel3D: React.FC<Carousel3DProps> = ({
         <button
           type="button"
           onClick={nextCover}
-          disabled={focusedIndex === items.length - 1}
-          className="min-h-11 min-w-11 rounded-full p-3 bg-black/40 border border-white/10 text-white backdrop-blur-xl pointer-events-auto hover:bg-white/20 disabled:opacity-20 disabled:cursor-not-allowed transition-all active:scale-90"
+          className="min-h-11 min-w-11 rounded-full p-3 bg-black/55 border border-white/20 text-white shadow-lg backdrop-blur-xl pointer-events-auto hover:bg-white/25 transition-all active:scale-90"
           aria-label={t('appHome.nextCover')}
         >
           <ChevronRight size={22} />

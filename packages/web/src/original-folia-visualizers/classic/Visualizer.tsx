@@ -11,6 +11,7 @@ import { buildPostLyricLayoutUnits, buildDisplayWordsFromLayoutUnits } from '../
 import { buildWordGraphemeTimings } from '../../utils/lyrics/graphemeTiming';
 import { resolveThemeFontStack, resolveThemeFontWeight } from '../../utils/fontStacks';
 import { resolveWordColor } from '../wordColoring';
+import { resolveClassicWordMarginRightPx } from './wordSpacing';
 
 // This mode is the most straightforward lyric pipeline in the folder.
 // First we ask runtime which line is active right now, then read renderHints from that line,
@@ -439,11 +440,14 @@ const Visualizer: React.FC<VisualizerProps> = (props) => {
             const yVal = (random(2) - 0.5) * baseSpread * 2;
 
             let marginRight = isCompactViewport
-                ? `${(0.1 + random(5) * 0.18).toFixed(2)}rem`
+                ? `${(0.28 + random(5) * 0.18).toFixed(2)}em`
                 : isChaotic ? `${random(5) * 1.5}rem` : '0.8rem';
 
             if (!resolvedClassicTuning.useLegacyLayout) {
-                // Calculate precise margin right to avoid visual overlap during scaling and translation
+                // Calculate precise margin right to avoid visual overlap during scaling and translation.
+                // The compact path used to cap this at 0.22em, deleting the overflow compensation
+                // scaled neighbours need — words glued together on narrow/short viewports. The
+                // shared resolver floors the gap instead of capping it (see ./wordSpacing).
                 const w_i = wordWidths[i] ?? 0;
                 const s_i = wordConfigScale * 1.4; // active scale max multiplier
 
@@ -463,17 +467,16 @@ const Visualizer: React.FC<VisualizerProps> = (props) => {
                     w_next = wordWidths[i + 1] ?? 0;
                 }
 
-                const spacingMultiplier = resolvedClassicTuning.wordSpacing ?? 0.7;
-                const gap = 0.05 * pxFontSize;
-                const halfOverflow_i = w_i * (s_i - 1) / 2;
-                const halfOverflow_next = w_next * (s_next - 1) / 2;
-                const xOffsetDiff = xVal - x_next;
-
-                const calculatedMargin = (halfOverflow_i + halfOverflow_next + xOffsetDiff + gap) * spacingMultiplier;
-                const minMargin = (isChaotic ? 0.08 * pxFontSize : 0.12 * pxFontSize) * spacingMultiplier;
-                    const finalMargin = Math.max(minMargin, calculatedMargin);
-                    const safeMargin = isCompactViewport ? Math.min(finalMargin, pxFontSize * 0.22) : finalMargin;
-                    marginRight = `${Math.max(1, safeMargin).toFixed(1)}px`;
+                marginRight = `${resolveClassicWordMarginRightPx({
+                    wordWidthPx: w_i,
+                    nextWordWidthPx: w_next,
+                    wordActiveScale: s_i,
+                    nextActiveScale: s_next,
+                    xOffsetDiffPx: xVal - x_next,
+                    pxFontSize,
+                    spacingMultiplier: resolvedClassicTuning.wordSpacing ?? 0.7,
+                    isChaotic,
+                }).toFixed(1)}px`;
             }
 
             return {
@@ -499,7 +502,9 @@ const Visualizer: React.FC<VisualizerProps> = (props) => {
         return measuredWidth + Math.max(0, displayWords.length - 1) * mainFontSizePx * 0.35;
     }, [displayWords, mainFontSizePx, theme]);
     const lineFontScale = Math.min(1, safeLineWidth / Math.max(safeLineWidth, estimatedLineWidth * 1.08));
-    const renderedLineFontSize = `${Math.max(isCompactViewport ? 20 : 30, mainFontSizePx * lineFontScale).toFixed(1)}px`;
+    // The floor stays low enough that a long line really shrinks to fit its stage
+    // instead of overflowing into the subtitle/control area at a fixed 20px+.
+    const renderedLineFontSize = `${Math.max(isCompactViewport ? 16 : 30, mainFontSizePx * lineFontScale).toFixed(1)}px`;
 
     // Container motion is the "body" of each word.
     // waiting/active/passed all reuse the same layout config but interpret them differently.

@@ -11,7 +11,7 @@
     "pageLoadErrorCopyStale": "這通常是更新中的舊快取或暫時載入失敗所致。重新載入會保留目前網址與播放選擇。",
     "pageLoadErrorCopyGeneric": "這個頁面遇到暫時性錯誤。你可以重新載入目前頁面，或先回到首頁。",
     "clearCacheReload": "清除快取並重新載入",
-    "backToPlayerHome": "回到播放器首頁"
+    "backToPlayerHome": "返回探索"
   },
   "player": {
     "ytConnectFailed": "YouTube Music 連線未完成",

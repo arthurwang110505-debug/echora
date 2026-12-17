@@ -48,6 +48,11 @@ export const isLyricFile = (file: { name: string }): boolean => (
   (LYRIC_FILE_EXTENSIONS as readonly string[]).includes(fileExtension(file.name))
 );
 
+/** Human-readable format lists for upload copy — derived from the constants above so the
+ *  UI text can never drift from what the picker actually accepts. */
+export const UPLOAD_FORMAT_LABEL = AUDIO_FILE_EXTENSIONS.map(ext => ext.toUpperCase()).join(', ');
+export const UPLOAD_LYRIC_FORMAT_LABEL = LYRIC_FILE_EXTENSIONS.map(ext => `.${ext}`).join(' / ');
+
 /** The `accept` attribute for the upload input: audio plus the lyric files that can travel with it. */
 export const UPLOAD_ACCEPT = [
   'audio/*',

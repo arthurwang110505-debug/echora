@@ -34,6 +34,7 @@ import {
     type TemperaShotView,
 } from './temperaSceneBuilder';
 import { loadPixi } from '../loadPixi';
+import { loseCanvasContext } from '../pixiWebGLContext';
 import { setTemperaTransitionBlur } from './temperaSceneFilters';
 import { resolveTemperaPalette } from './temperaPalette';
 import {
@@ -1070,6 +1071,8 @@ export class TemperaPixiRuntime {
             closeImageBitmap(source);
         });
         this.imageTextures.clear();
+        const canvas = this.app.canvas;
         this.app.destroy({ removeView: true }, { children: true, texture: true });
+        loseCanvasContext(canvas);
     }
 }

@@ -118,7 +118,9 @@ const VisualizerSubtitleOverlay: React.FC<VisualizerSubtitleOverlayProps> = ({
                     animate={{
                         opacity: resolvedOpacity,
                         y: 0,
-                        bottom: isPlayerChromeHidden ? 32 : 112,
+                        // Chrome-hidden (immersive) still has the floating control bar at the
+                        // bottom edge; park the next-line preview above it instead of under it.
+                        bottom: isPlayerChromeHidden ? 96 : 112,
                     }}
                     exit={{ opacity: 0, y: 20 }}
                     transition={{

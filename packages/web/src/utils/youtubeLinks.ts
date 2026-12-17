@@ -160,6 +160,9 @@ export const YOUTUBE_LINK_ARTIST_ID = 'youtube-link';
  * most people paste a song here), `'video'` plays the video itself with no lyrics - right for a
  * lecture or a vlog. Without metadata the title is a placeholder; the video still plays.
  */
+/** True for the synthetic title used when the metadata lookup failed — it names no song, so it must never be searched as one. */
+export const isYouTubeLinkPlaceholderTitle = (title: string): boolean => /^YouTube · [A-Za-z0-9_-]{11}$/.test(title.trim());
+
 export const buildYouTubeLinkSong = (
   videoId: string,
   metadata: YouTubeLinkMetadata | null,

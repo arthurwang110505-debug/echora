@@ -46,7 +46,8 @@ const text = (value: unknown, max = 300): string => (
   typeof value === 'string' ? value.trim().slice(0, max) : ''
 );
 
-export default async function handler(request: ApiRequest, response: ApiResponse) {
+// The handler proper. Exported only through the guarded wrapper below.
+async function handleOEmbed(request: ApiRequest, response: ApiResponse) {
   if (request.method !== 'GET') return methodNotAllowed(response, 'GET');
 
   const headers = request.headers as Record<string, string | string[] | undefined>;
@@ -117,5 +118,25 @@ export default async function handler(request: ApiRequest, response: ApiResponse
     return respond(response, aborted ? 504 : 502, { error: aborted ? 'YouTube 回應逾時。' : 'YouTube 暫時無法使用。', code: 'unavailable' });
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * Guarded entry point. Anything that escapes `handleOEmbed` before its own try/catch (origin
+ * check, rate limiter, a platform runtime fault) used to surface as the platform's bare
+ * `FUNCTION_INVOCATION_FAILED` 500 page — which the client cannot parse into a reason, so the
+ * paste flow silently fell back to a placeholder title. Always answer with the structured
+ * `unavailable` shape the client already knows how to show.
+ */
+export default async function handler(request: ApiRequest, response: ApiResponse) {
+  try {
+    await handleOEmbed(request, response);
+  } catch (error) {
+    console.error('[YouTube oEmbed] unhandled error', error instanceof Error ? error.message : error);
+    try {
+      respond(response, 502, { error: 'YouTube 暫時無法使用。', code: 'unavailable' });
+    } catch {
+      // The response is already ended (or the platform tore it down); nothing left to send on.
+    }
   }
 }

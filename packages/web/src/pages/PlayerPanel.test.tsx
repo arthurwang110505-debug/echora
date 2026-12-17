@@ -101,10 +101,10 @@ afterEach(async () => {
 });
 
 describe('Player page — 播放頁面 chrome', () => {
-  it('labels the stage entry point 全螢幕', async () => {
+  it('labels the stage entry point 進入舞台', async () => {
     await mount();
     const button = byLabel(t('player.enterFullscreenAria'));
-    expect(button?.textContent).toBe('全螢幕');
+    expect(button?.textContent).toBe('進入舞台');
   });
 
   it('opens the floating panel from the bottom-right button, with the five guide tabs', async () => {

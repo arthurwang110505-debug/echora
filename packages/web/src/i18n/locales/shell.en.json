@@ -11,7 +11,7 @@
     "pageLoadErrorCopyStale": "This is usually caused by an outdated cache or a temporary load failure. Reloading keeps the current URL and playback selection.",
     "pageLoadErrorCopyGeneric": "This page hit a temporary error. You can reload the current page or go back home.",
     "clearCacheReload": "Clear cache and reload",
-    "backToPlayerHome": "Back to the player home"
+    "backToPlayerHome": "Back to explore"
   },
   "player": {
     "ytConnectFailed": "YouTube Music connection incomplete",

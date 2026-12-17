@@ -8,6 +8,7 @@ import type { MotionValue } from 'framer-motion';
 import type { Filter } from 'pixi.js';
 import type { AudioBands, LumiereTuning, Theme } from '../../types';
 import { loadPixi } from '../loadPixi';
+import { loseCanvasContext } from '../pixiWebGLContext';
 import { createLumiereAudioSampler, type LumiereAudioSampler } from './lumiereAudio';
 import { findLumiereParagraphIndexAtTime, type LumiereProgram } from './lumiereProgram';
 import {
@@ -509,6 +510,10 @@ export class LumierePixiRuntime {
         // 光點紋理與直通 filter 由運行時持有，場景與片尾卡都已銷燬，這裡最後釋放。
         this.sprites?.destroy();
         this.passthrough?.destroy();
+        const canvas = this.app.canvas;
         this.app.destroy({ removeView: true }, { children: true });
+        // `app.destroy` leaves the GL context alive; release it so mode cycling cannot
+        // accumulate contexts until the browser force-loses the oldest (black flash).
+        loseCanvasContext(canvas);
     }
 }

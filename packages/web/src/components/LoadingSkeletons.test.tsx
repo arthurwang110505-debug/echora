@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { CarouselSkeleton, CoverImage, HomeSkeleton, PlayerSkeleton, RouteSkeleton, StageSkeleton } from './LoadingSkeletons';
+import { CarouselSkeleton, CoverImage, HomeSkeleton, PlayerSkeleton, RouteSkeleton, StageSkeleton, isCoverImageReady } from './LoadingSkeletons';
 
 describe('LoadingSkeletons', () => {
   it('renders a branded route skeleton with an accessible loading status', () => {
@@ -30,6 +30,15 @@ describe('LoadingSkeletons', () => {
     expect(markup).toContain('echora-cover-skeleton-mark');
     expect(markup).toContain('opacity-0');
     expect(markup).toContain('Demo cover');
+  });
+
+  it('treats a cache-hit image as ready even though its load event already fired', () => {
+    // The regression: a cached cover arrived with `complete`/`naturalWidth` set but no
+    // second `load` event, leaving every queue thumbnail stuck at opacity-0.
+    expect(isCoverImageReady({ complete: true, naturalWidth: 1024 })).toBe('ready');
+    expect(isCoverImageReady({ complete: true, naturalWidth: 0 })).toBe('error');
+    expect(isCoverImageReady({ complete: false, naturalWidth: 0 })).toBe('pending');
+    expect(isCoverImageReady(null)).toBe('pending');
   });
 
   it('preserves the player stage composition while data and artwork are loading', () => {

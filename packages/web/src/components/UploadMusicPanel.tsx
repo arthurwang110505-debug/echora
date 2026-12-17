@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FileAudio, Loader2, Play, Trash2, Upload } from 'lucide-react';
+import { Download, FileAudio, Loader2, Play, Trash2, Upload } from 'lucide-react';
 import type { Song } from '@echora/core';
-import { UPLOAD_ACCEPT } from '../playback/audioFileMetadata';
+import { UPLOAD_ACCEPT, UPLOAD_FORMAT_LABEL, UPLOAD_LYRIC_FORMAT_LABEL } from '../playback/audioFileMetadata';
 import { useUploadedTracksStore, type UploadImportResult } from '../store/uploadedTracks';
 
 // src/components/UploadMusicPanel.tsx
@@ -13,6 +13,23 @@ const formatDuration = (ms?: number) => {
   if (!ms || !Number.isFinite(ms)) return '';
   const total = Math.round(ms / 1000);
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+};
+
+const SAMPLE_LRC = `[ti:Sample Song]
+[ar:Echora]
+[00:00.00]Your first lyric line
+[00:04.00]A line appears here every few seconds
+[00:08.00]Rename this file to match your audio file name
+[00:12.00]Then choose both files together to upload
+`;
+
+const downloadSampleLrc = () => {
+  const url = URL.createObjectURL(new Blob([SAMPLE_LRC], { type: 'text/plain;charset=utf-8' }));
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = 'sample.lrc';
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
 const formatSize = (bytes: number) => {
@@ -49,6 +66,7 @@ export default function UploadMusicPanel({ onPlay, currentSongId }: UploadMusicP
     const lines: string[] = [];
     if (result.added) lines.push(t('appHome.uploadAdded', { count: result.added }));
     if (result.lyricsMatched) lines.push(t('appHome.uploadLyricsMatched', { count: result.lyricsMatched }));
+    else if (result.added) lines.push(t('appHome.uploadNoLyricsPureMusic'));
     if (result.duplicates) lines.push(t('appHome.uploadDuplicates', { count: result.duplicates }));
     if (result.sessionOnly) lines.push(t('appHome.uploadSessionOnly', { count: result.sessionOnly }));
     if (result.unsupported.length) lines.push(t('appHome.uploadUnsupported', { names: result.unsupported.join('、') }));
@@ -100,7 +118,7 @@ export default function UploadMusicPanel({ onPlay, currentSongId }: UploadMusicP
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold text-white">{importing ? t('appHome.uploadImporting') : t('appHome.uploadTitle')}</p>
-          <p className="mt-1 text-[11px] leading-5 text-slate-400">{t('appHome.uploadHint')}</p>
+          <p className="mt-1 text-[11px] leading-5 text-slate-400">{t('appHome.uploadHint', { formats: UPLOAD_FORMAT_LABEL, lyricFormats: UPLOAD_LYRIC_FORMAT_LABEL })}</p>
           <p className="mt-0.5 text-[11px] leading-5 text-slate-500">{t('appHome.uploadPrivacy')}</p>
         </div>
         <button
@@ -127,6 +145,18 @@ export default function UploadMusicPanel({ onPlay, currentSongId }: UploadMusicP
             void importFiles(files);
           }}
         />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <button
+          type="button"
+          onClick={downloadSampleLrc}
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-slate-200 transition hover:bg-white/10 hover:text-white active:scale-95"
+        >
+          <Download aria-hidden="true" className="h-3.5 w-3.5" />
+          {t('appHome.uploadSampleLrc')}
+        </button>
+        <p className="min-w-0 flex-1 text-[11px] leading-5 text-slate-500">{t('appHome.uploadSampleLrcHint')}</p>
       </div>
 
       {!persistent && status === 'ready' && (

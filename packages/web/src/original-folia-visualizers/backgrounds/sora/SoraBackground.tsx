@@ -4,6 +4,7 @@ import { Theme } from '../../../types';
 import { parseColorChannels } from '../../colorMix';
 import type { StagePerformanceTier } from '../../../utils/stagePerformance';
 import { resolveStageFrameInterval } from '../../../utils/stagePerformance';
+import { loseCanvasContext } from '../../pixiWebGLContext';
 
 // src/components/visualizer/backgrounds/sora/SoraBackground.tsx
 // SoraBackground component is a shader-based space starfield background.
@@ -95,6 +96,10 @@ void main() {
 
 const SoraBackground: React.FC<SoraBackgroundProps> = ({ theme, isDaylight, paused = false, performanceTier = 'full' }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  // Bumped on every effect setup. Lets the cleanup tell a real unmount from a
+  // dep change (paused / performanceTier), where the same canvas is reused and
+  // losing its context would leave the re-run drawing into a dead context.
+  const effectGenerationRef = useRef(0);
   const animationRef = useRef<number | null>(null);
   const timeRef = useRef<number>(0);
 
@@ -126,6 +131,7 @@ const SoraBackground: React.FC<SoraBackgroundProps> = ({ theme, isDaylight, paus
   bgColorRef.current = bgColor;
 
   useEffect(() => {
+    const generation = ++effectGenerationRef.current;
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -208,6 +214,16 @@ const SoraBackground: React.FC<SoraBackgroundProps> = ({ theme, isDaylight, paus
       if (bufferInfo.attribs && bufferInfo.attribs.a_index && bufferInfo.attribs.a_index.buffer) {
           gl.deleteBuffer(bufferInfo.attribs.a_index.buffer);
       }
+      // Deleting GL objects does not free the context itself; cycling backgrounds/modes
+      // leaks one context per mount until the browser force-loses the oldest (black stage).
+      // Only release on a real unmount: a dep change re-runs setup synchronously in the same
+      // commit and bumps the generation, which cancels the deferred release. On unmount no
+      // setup follows, so the generation still matches when the microtask runs.
+      queueMicrotask(() => {
+        if (effectGenerationRef.current === generation) {
+          loseCanvasContext(canvas);
+        }
+      });
     };
   }, [paused, performanceTier]);
 

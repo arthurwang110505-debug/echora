@@ -37,6 +37,19 @@ export default function YouTubePlayer({ immersive = false, concealed = false, vi
    */
   const pendingLoadRef = useRef<string | null>(null);
   const fadeTimerRef = useRef<number | null>(null);
+  /**
+   * The load/play intent that arrived before the IFrame player signalled `onReady`.
+   *
+   * Selecting a song in the library calls `play()` (which queues a `load` command) and only then
+   * navigates to `/player`, where this component mounts. Handling that command on mount used to
+   * find no player and silently drop it; `onReady` then *cued* the video, leaving the stage at
+   * 0:00 with only YouTube's tiny native surface to press. Queuing the intent here lets `onReady`
+   * consume it exactly once and actually start playback.
+   */
+  const playerReadyRef = useRef(false);
+  const queuedVideoIdRef = useRef<string | null>(null);
+  const queuedPlayRef = useRef(false);
+  const appliedCommandSeqRef = useRef(0);
   const { currentSong, isPlaying, volume, isMuted, youtubeError, playbackState } = usePlayer();
 
   useEffect(() => {
@@ -56,15 +69,33 @@ export default function YouTubePlayer({ immersive = false, concealed = false, vi
         playerVars: { playsinline: 1, origin: window.location.origin, controls: videoMode ? 1 : 0, rel: 0 },
         events: {
           onReady: (event: any) => {
+            playerReadyRef.current = true;
             const state = usePlayer.getState();
-            const videoId = extractYouTubeVideoId(state.currentSong?.audioUrl || state.currentSong?.id);
             if (typeof event.target.setVolume === 'function') event.target.setVolume(Math.round(derivePlaybackVolume(state.volume, state.isMuted) * 100));
+            // Consume any load/play intent queued before the player existed. A queued intent
+            // means the listener just picked this song, so it must *load* (autoplay), not cue:
+            // cueing is only right for a restored session that never asked to hear anything yet.
+            const command = state.youtubeCommand;
+            const queuedVideoId = queuedVideoIdRef.current;
+            queuedVideoIdRef.current = null;
+            const commandVideoId = command.action === 'load' && command.seq > appliedCommandSeqRef.current
+              ? extractYouTubeVideoId(command.url)
+              : null;
+            if (commandVideoId) appliedCommandSeqRef.current = command.seq;
+            const shouldAutoplay = queuedVideoId !== null || commandVideoId !== null || queuedPlayRef.current;
+            queuedPlayRef.current = false;
+            const videoId = queuedVideoId || commandVideoId || extractYouTubeVideoId(state.currentSong?.audioUrl || state.currentSong?.id);
             if (videoId) {
-              event.target.cueVideoById(videoId);
-              // A cued video is a new timeline: drop the old extrapolation rather than letting it
-              // coast into the next song's first lyric.
+              // A fresh video is a new timeline: drop the old extrapolation rather than letting
+              // it coast into the next song's first lyric.
               clearExtrapolatedClock();
-              usePlayer.setState({ isPlaying: false, playbackState: 'paused', currentTime: 0, youtubeError: null });
+              if (shouldAutoplay) {
+                event.target.loadVideoById(videoId);
+                usePlayer.setState({ isPlaying: false, playbackState: 'loading', currentTime: 0, youtubeError: null });
+              } else {
+                event.target.cueVideoById(videoId);
+                usePlayer.setState({ isPlaying: false, playbackState: 'paused', currentTime: 0, youtubeError: null });
+              }
             }
           },
           onStateChange: (event: any) => {
@@ -137,6 +168,7 @@ export default function YouTubePlayer({ immersive = false, concealed = false, vi
     }
     return () => {
       disposedRef.current = true;
+      playerReadyRef.current = false;
       // A dissolve outliving its player would drive a destroyed iframe's volume.
       if (fadeTimerRef.current !== null) {
         window.clearInterval(fadeTimerRef.current);
@@ -257,11 +289,19 @@ export default function YouTubePlayer({ immersive = false, concealed = false, vi
         usePlayer.setState({ isPlaying: false, playbackState: 'error', youtubeError: { code: 'no_playable_video' } });
         return;
       }
+      // Before `onReady` there is no player to load into. Queue the intent instead of dropping
+      // it — `onReady` consumes it and starts the video (see the refs above).
+      if (!playerReadyRef.current || typeof playerRef.current?.loadVideoById !== 'function') {
+        queuedVideoIdRef.current = videoId;
+        return;
+      }
+      appliedCommandSeqRef.current = youtubeCommand.seq;
       startDissolve(videoId);
       return;
     }
     if (youtubeCommand.action === 'play') {
-      if (!disposedRef.current && typeof playerRef.current?.playVideo === 'function') playerRef.current.playVideo();
+      if (!disposedRef.current && playerReadyRef.current && typeof playerRef.current?.playVideo === 'function') playerRef.current.playVideo();
+      else queuedPlayRef.current = true;
       return;
     }
     if (youtubeCommand.action === 'pause') {
@@ -308,17 +348,36 @@ export default function YouTubePlayer({ immersive = false, concealed = false, vi
   // The official IFrame Player API requires a rendered viewport of at least 200×200px.
   // Keep its native play surface visible until the user starts audio so browsers can preserve the gesture.
   const awaitingUserGesture = currentSong?.source === 'ytmusic' && !isPlaying;
-  const statusMessage = playbackState === 'buffering' ? t('player.ytBuffering') : t('player.ytGestureHint');
+  const isBuffering = playbackState === 'buffering';
+  const statusMessage = isBuffering ? t('player.ytBuffering') : t('player.ytGestureHint');
   const visibleSurfaceClass = videoMode ? getYouTubeVideoSurfaceClass() : getYouTubeSurfaceClass(immersive);
   const surfaceClass = concealed
     ? `${visibleSurfaceClass} pointer-events-none opacity-0`
     : awaitingUserGesture || videoMode
       ? visibleSurfaceClass
       : 'pointer-events-none fixed -left-[10000px] top-0 h-[200px] w-[356px] overflow-hidden';
+  // One obvious step, in Echora's own chrome: when autoplay was blocked the native surface is a
+  // small muted box in a corner and its play glyph is easy to miss entirely. This button goes
+  // through the store's play intent (the same path the transport uses), so before the player is
+  // ready it queues instead of doing nothing, and state text stays in sync with what happens.
+  const startYouTubeAudio = () => usePlayer.getState().playPause();
   return <div className={surfaceClass} aria-hidden={concealed || (!awaitingUserGesture && !videoMode)} aria-label={concealed ? undefined : t('player.ytNativePlayer')}>
     {awaitingUserGesture && !concealed && (youtubeError
       ? <div role="alert" className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-rose-950/90 px-3 py-2 text-center text-xs font-semibold text-rose-100"><YouTubeFailureMessage failure={youtubeError} compact /></div>
-      : <div role="status" className={`${immersive ? 'sr-only' : 'pointer-events-none absolute inset-x-0 top-0 z-10 bg-black/70 px-3 py-2 text-center text-xs font-semibold text-white'}`}>{statusMessage}</div>)}
+      : videoMode || isBuffering
+        ? <div role="status" className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-black/70 px-3 py-2 text-center text-xs font-semibold text-white">{statusMessage}</div>
+        : (
+          <div role="status" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-black/65 px-4 py-3 text-center">
+            <p className="text-xs font-semibold leading-5 text-white">{statusMessage}</p>
+            <button
+              type="button"
+              onClick={startYouTubeAudio}
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#62f5c4] px-5 py-2.5 text-sm font-extrabold text-black shadow-[0_0_24px_rgba(98,245,196,0.45)] transition hover:brightness-110 active:scale-95"
+            >
+              {t('player.ytStartAudio')}
+            </button>
+          </div>
+        ))}
 
     <div ref={containerRef} className={videoMode ? 'h-full w-full aspect-video' : undefined} />
   </div>;

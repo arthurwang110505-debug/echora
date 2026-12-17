@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CSSProperties, ReactNode } from 'react';
 import { Sparkles } from 'lucide-react';
@@ -21,17 +21,39 @@ interface CoverImageProps {
   loading?: 'lazy' | 'eager';
 }
 
+/** True when an element already holds decoded pixels — the cache-hit case where `load` never fires again. */
+export const isCoverImageReady = (img: { complete: boolean; naturalWidth: number } | null): 'ready' | 'error' | 'pending' => {
+  if (!img || !img.complete) return 'pending';
+  return img.naturalWidth > 0 ? 'ready' : 'error';
+};
+
 export function CoverImage({ src, alt, className = '', wrapperClassName = '', loading = 'eager' }: CoverImageProps) {
   // One place, so every small cover surface - queue rows, the mini player, the library grid -
   // asks a bundled 1920x1920 demo cover for its 1024 px variant instead. Full resolution stays
   // available to the stage, which requests the original URL directly.
   const resolvedSrc = src ? getSizedCoverUrl(src, BUNDLED_COVER_VARIANT_SIZE) : src;
+  const imgRef = useRef<HTMLImageElement>(null);
   const [isLoading, setIsLoading] = useState(Boolean(src));
   const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
-    setIsLoading(Boolean(resolvedSrc));
     setHasError(false);
+    if (!resolvedSrc) {
+      setIsLoading(false);
+      return;
+    }
+    // A cached (or already-decoded) image may have finished before React attached `onLoad`,
+    // so the event never fires and the fade-in would stay at opacity-0 forever. Check
+    // `complete` directly as the fallback the load event cannot provide.
+    const readiness = isCoverImageReady(imgRef.current);
+    if (readiness === 'ready') {
+      setIsLoading(false);
+    } else if (readiness === 'error') {
+      setHasError(true);
+      setIsLoading(false);
+    } else {
+      setIsLoading(true);
+    }
   }, [resolvedSrc]);
 
   return (
@@ -43,6 +65,7 @@ export function CoverImage({ src, alt, className = '', wrapperClassName = '', lo
       )}
       {resolvedSrc && !hasError && (
         <img
+          ref={imgRef}
           src={resolvedSrc}
           alt={alt}
           loading={loading}
@@ -108,7 +131,7 @@ export function HomeSkeleton() {
           <SkeletonBlock className="h-9 w-9 rounded-xl" />
         </div>
       </header>
-      <main className="relative z-10 mx-auto w-full max-w-[1440px] space-y-7 px-5 pb-[calc(6.75rem+env(safe-area-inset-bottom))] pt-5 sm:space-y-10 sm:px-8 sm:pb-32 sm:pt-7 lg:px-12 lg:pt-12">
+      <main className="relative z-10 mx-auto w-full max-w-[1440px] space-y-7 px-5 pb-[calc(8rem+env(safe-area-inset-bottom))] pt-5 sm:space-y-10 sm:px-8 sm:pb-36 sm:pt-7 lg:px-12 lg:pt-12">
         <section className="echora-skeleton-hero min-h-[300px] sm:min-h-[340px] lg:min-h-[380px]">
           <div className="max-w-2xl">
             <SkeletonBlock className="h-7 w-40 rounded-full" />
